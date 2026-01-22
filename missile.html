@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Command - Missile Defense Visualizer</title>
+    <link rel="stylesheet" href="missile-styles.css">
+</head>
+<body>
+    <div id="game-container">
+        <div id="header">
+            <a href="index.html" class="back-btn">< ARCADE</a>
+            <h1>AGENT COMMAND</h1>
+            <div id="stats">
+                <span id="score">INTERCEPTED: 0</span>
+                <span id="level">REPOS: 0</span>
+                <span id="tasks">INCOMING: 0</span>
+            </div>
+        </div>
+
+        <div id="game-wrapper">
+            <div id="radar-panel">
+                <h3>REPOSITORY RADAR</h3>
+                <div id="company-list"></div>
+            </div>
+
+            <canvas id="gameCanvas" width="900" height="550"></canvas>
+
+            <div id="intel-panel">
+                <h3>AGENT INTEL</h3>
+                <div id="intel-log"></div>
+            </div>
+        </div>
+
+        <div id="controls">
+            <div class="control-hint">ZEN MODE: Auto-targeting enabled</div>
+            <div class="control-hint">Cities = Your Repositories</div>
+            <div class="control-hint">Missiles = Incoming Tasks</div>
+        </div>
+
+        <div id="footer">
+            <button id="connectBtn">CONNECT LIVE</button>
+            <button id="demoBtn">DEMO MODE</button>
+            <button id="metricsBtn">📊 METRICS</button>
+        </div>
+    </div>
+
+    <script type="module" src="src/missile/main.js"></script>
+</body>
+</html>

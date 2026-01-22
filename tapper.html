@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Tapper - Claude Agent Visualizer</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="game-container">
+        <div id="header">
+            <a href="index.html" class="back-btn">< ARCADE</a>
+            <h1>AGENT TAPPER</h1>
+            <div id="stats">
+                <span id="score">SCORE: 0</span>
+                <span id="level">LEVEL: 1</span>
+                <span id="tasks">TASKS: 0</span>
+            </div>
+        </div>
+
+        <div id="game-wrapper">
+            <div id="agent-panel">
+                <h3>REPOSITORY RADAR</h3>
+                <div id="agent-list"></div>
+            </div>
+
+            <canvas id="gameCanvas" width="800" height="500"></canvas>
+
+            <div id="task-panel">
+                <h3>AGENT INTEL</h3>
+                <div id="task-log"></div>
+            </div>
+        </div>
+
+        <div id="controls">
+            <div class="control-hint">↑/↓ Move between lanes</div>
+            <div class="control-hint">SPACE Serve task response</div>
+            <div class="control-hint">← Catch returning results</div>
+        </div>
+
+        <div id="footer">
+            <button id="startBtn">START GAME</button>
+            <button id="demoBtn">DEMO MODE</button>
+            <button id="connectBtn">CONNECT AGENT</button>
+            <button id="metricsBtn">📊 METRICS</button>
+        </div>
+    </div>
+
+    <script type="module" src="src/main.js"></script>
+</body>
+</html>

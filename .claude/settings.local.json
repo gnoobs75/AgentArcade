@@ -1,0 +1,33 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx serve:*)",
+      "Bash(node *tapper*)",
+      "Bash(node tapper-server.js:*)",
+      "Bash(npm install:*)",
+      "Bash(npx kill-port:*)",
+      "Bash(taskkill:*)",
+      "Bash(curl:*)",
+      "Bash(node:*)",
+      "Bash(powershell -Command \"$input | Select-Object -Last 50\")",
+      "Bash(npm start)",
+      "Bash(netstat:*)",
+      "Bash(findstr:*)",
+      "Bash(taskkill /F /PID 553484)",
+      "Bash(taskkill //F //PID 553484)",
+      "Bash(dir /s \"C:\\\\Claude\\\\Tapper\")",
+      "Bash(dir:*)",
+      "Bash(powershell -Command:*)",
+      "Bash(git init:*)",
+      "Bash(git add:*)"
+    ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "type": "command",
+        "command": "node C:/Claude/Tapper/.claude/hooks/tapper-hook.js"
+      }
+    ]
+  }
+}
