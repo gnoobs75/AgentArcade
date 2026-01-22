@@ -28,22 +28,60 @@ const PRICING = {
     cacheCreation: 18.75
 };
 
-// Parse transcript file to extract session metrics
+// Language detection from file extension
+const LANGUAGE_MAP = {
+    'js': 'JavaScript', 'jsx': 'JavaScript', 'ts': 'TypeScript', 'tsx': 'TypeScript',
+    'py': 'Python', 'rb': 'Ruby', 'go': 'Go', 'rs': 'Rust', 'java': 'Java',
+    'c': 'C', 'cpp': 'C++', 'h': 'C', 'hpp': 'C++', 'cs': 'C#',
+    'php': 'PHP', 'swift': 'Swift', 'kt': 'Kotlin', 'scala': 'Scala',
+    'html': 'HTML', 'css': 'CSS', 'scss': 'SCSS', 'less': 'LESS',
+    'json': 'JSON', 'yaml': 'YAML', 'yml': 'YAML', 'xml': 'XML',
+    'md': 'Markdown', 'txt': 'Text', 'sh': 'Shell', 'bash': 'Shell',
+    'sql': 'SQL', 'graphql': 'GraphQL', 'vue': 'Vue', 'svelte': 'Svelte'
+};
+
+function detectLanguage(filePath) {
+    if (!filePath) return null;
+    const ext = filePath.split('.').pop()?.toLowerCase();
+    return LANGUAGE_MAP[ext] || null;
+}
+
+// Parse transcript file to extract comprehensive session metrics
 function parseTranscript(transcriptPath) {
     const metrics = {
+        // Token metrics
         inputTokens: 0,
         outputTokens: 0,
         cacheReadTokens: 0,
         cacheCreationTokens: 0,
         totalTokens: 0,
         thinkingTokens: 0,
+
+        // Counts
         messageCount: 0,
         toolUseCount: 0,
+        errorCount: 0,
+
+        // Timing
         model: null,
         startTime: null,
         lastTime: null,
         durationMs: 0,
-        estimatedCostUsd: 0
+        estimatedCostUsd: 0,
+
+        // Enhanced data
+        errors: [],              // Array of error messages
+        fileStats: {},           // { filePath: { reads, writes, edits } }
+        languageStats: {},       // { language: count }
+        gitCommits: [],          // Array of commit messages
+        toolLatencies: [],       // Array of { tool, latencyMs }
+        toolSequence: [],        // Array of tool names in order
+        peakActivityTime: null,  // Timestamp of highest activity
+
+        // Pattern metrics
+        avgLatencyMs: 0,
+        longestPauseMs: 0,
+        projectSwitches: 0
     };
 
     if (!transcriptPath || !fs.existsSync(transcriptPath)) {
@@ -54,19 +92,38 @@ function parseTranscript(transcriptPath) {
         const content = fs.readFileSync(transcriptPath, 'utf8');
         const lines = content.trim().split('\n');
 
+        let lastTimestamp = null;
+        let latencies = [];
+        let activityCounts = {}; // timestamp (minute) -> count
+
         for (const line of lines) {
             try {
                 const entry = JSON.parse(line);
+                let currentTs = null;
 
                 // Track timestamps
                 if (entry.timestamp) {
-                    const ts = new Date(entry.timestamp).getTime();
-                    if (!metrics.startTime || ts < metrics.startTime) {
-                        metrics.startTime = ts;
+                    currentTs = new Date(entry.timestamp).getTime();
+                    if (!metrics.startTime || currentTs < metrics.startTime) {
+                        metrics.startTime = currentTs;
                     }
-                    if (!metrics.lastTime || ts > metrics.lastTime) {
-                        metrics.lastTime = ts;
+                    if (!metrics.lastTime || currentTs > metrics.lastTime) {
+                        metrics.lastTime = currentTs;
                     }
+
+                    // Track latency between events
+                    if (lastTimestamp) {
+                        const latency = currentTs - lastTimestamp;
+                        latencies.push(latency);
+                        if (latency > metrics.longestPauseMs) {
+                            metrics.longestPauseMs = latency;
+                        }
+                    }
+                    lastTimestamp = currentTs;
+
+                    // Track activity per minute for peak detection
+                    const minute = Math.floor(currentTs / 60000);
+                    activityCounts[minute] = (activityCounts[minute] || 0) + 1;
                 }
 
                 // Extract usage data from assistant messages
@@ -83,21 +140,83 @@ function parseTranscript(transcriptPath) {
                     }
                 }
 
-                // Count tool uses
+                // Process message content
                 if (entry.message?.content) {
-                    const content = entry.message.content;
-                    if (Array.isArray(content)) {
-                        for (const block of content) {
+                    const msgContent = entry.message.content;
+                    if (Array.isArray(msgContent)) {
+                        for (const block of msgContent) {
+                            // Track tool uses
                             if (block.type === 'tool_use') {
                                 metrics.toolUseCount++;
+                                const toolName = block.name || 'unknown';
+                                metrics.toolSequence.push(toolName);
+
+                                // Track file operations
+                                const input = block.input || {};
+                                if (input.file_path) {
+                                    const fp = input.file_path;
+                                    if (!metrics.fileStats[fp]) {
+                                        metrics.fileStats[fp] = { reads: 0, writes: 0, edits: 0 };
+                                    }
+                                    if (toolName === 'Read') metrics.fileStats[fp].reads++;
+                                    else if (toolName === 'Write') metrics.fileStats[fp].writes++;
+                                    else if (toolName === 'Edit') metrics.fileStats[fp].edits++;
+
+                                    // Track language
+                                    const lang = detectLanguage(fp);
+                                    if (lang) {
+                                        metrics.languageStats[lang] = (metrics.languageStats[lang] || 0) + 1;
+                                    }
+                                }
+
+                                // Extract git commit messages
+                                if (toolName === 'Bash' && input.command) {
+                                    const cmd = input.command;
+                                    const commitMatch = cmd.match(/git\s+commit\s+.*-m\s+["']([^"']+)["']/i);
+                                    if (commitMatch) {
+                                        metrics.gitCommits.push({
+                                            message: commitMatch[1],
+                                            timestamp: currentTs
+                                        });
+                                    }
+                                }
+
+                                // Track tool latency
+                                if (currentTs && lastTimestamp) {
+                                    metrics.toolLatencies.push({
+                                        tool: toolName,
+                                        latencyMs: currentTs - lastTimestamp
+                                    });
+                                }
                             }
+
+                            // Track thinking tokens
                             if (block.type === 'thinking' && block.thinking) {
-                                // Estimate thinking tokens (rough: 4 chars per token)
                                 metrics.thinkingTokens += Math.ceil(block.thinking.length / 4);
                             }
                         }
                     }
                 }
+
+                // Track tool results for errors
+                if (entry.type === 'tool_result') {
+                    const result = entry.content || entry.result;
+                    if (result) {
+                        const resultStr = typeof result === 'string' ? result : JSON.stringify(result);
+                        // Detect errors in tool results
+                        if (resultStr.includes('error') || resultStr.includes('Error') ||
+                            resultStr.includes('failed') || resultStr.includes('ENOENT') ||
+                            resultStr.includes('EACCES') || resultStr.includes('Exception')) {
+                            metrics.errorCount++;
+                            metrics.errors.push({
+                                message: resultStr.substring(0, 200),
+                                timestamp: currentTs,
+                                tool: metrics.toolSequence[metrics.toolSequence.length - 1]
+                            });
+                        }
+                    }
+                }
+
             } catch (parseErr) {
                 // Skip malformed lines
             }
@@ -111,6 +230,20 @@ function parseTranscript(transcriptPath) {
             metrics.durationMs = metrics.lastTime - metrics.startTime;
         }
 
+        // Calculate average latency
+        if (latencies.length > 0) {
+            metrics.avgLatencyMs = latencies.reduce((a, b) => a + b, 0) / latencies.length;
+        }
+
+        // Find peak activity time
+        let maxActivity = 0;
+        for (const [minute, count] of Object.entries(activityCounts)) {
+            if (count > maxActivity) {
+                maxActivity = count;
+                metrics.peakActivityTime = parseInt(minute) * 60000;
+            }
+        }
+
         // Calculate estimated cost
         metrics.estimatedCostUsd = (
             (metrics.inputTokens / 1000000) * PRICING.input +
@@ -118,6 +251,19 @@ function parseTranscript(transcriptPath) {
             (metrics.cacheReadTokens / 1000000) * PRICING.cacheRead +
             (metrics.cacheCreationTokens / 1000000) * PRICING.cacheCreation
         );
+
+        // Limit arrays to prevent huge payloads
+        metrics.errors = metrics.errors.slice(-10);
+        metrics.gitCommits = metrics.gitCommits.slice(-20);
+        metrics.toolLatencies = metrics.toolLatencies.slice(-50);
+
+        // Convert fileStats to top 20 most touched files
+        const fileEntries = Object.entries(metrics.fileStats)
+            .map(([path, stats]) => ({ path, ...stats, total: stats.reads + stats.writes + stats.edits }))
+            .sort((a, b) => b.total - a.total)
+            .slice(0, 20);
+        metrics.topFiles = fileEntries;
+        delete metrics.fileStats; // Remove full stats to save space
 
     } catch (err) {
         log(`Transcript parse error: ${err.message}`);

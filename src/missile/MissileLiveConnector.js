@@ -70,6 +70,14 @@ export class MissileLiveConnector {
                     }
                     break;
 
+                case 'achievement_unlocked':
+                    this.handleAchievementUnlock(event);
+                    break;
+
+                case 'challenge_completed':
+                    this.handleChallengeComplete(event);
+                    break;
+
                 default:
                     console.log('Unknown event:', event.type);
             }
@@ -183,6 +191,46 @@ export class MissileLiveConnector {
                 // Will retry
             });
         }, this.reconnectDelay);
+    }
+
+    handleAchievementUnlock(event) {
+        const achievement = event.achievement || {};
+        console.log(`🏆 Achievement Unlocked: ${achievement.name}`);
+
+        // Show notification via UI if available
+        if (this.ui && this.ui.gamificationPanel) {
+            this.ui.gamificationPanel.showNotification('achievement', achievement);
+        }
+
+        // Log to intel panel
+        if (this.ui) {
+            this.ui.logIntel(`🏆 ACHIEVEMENT: ${achievement.name} - ${achievement.desc || ''}`);
+        }
+
+        // Trigger visual celebration effect
+        if (this.game) {
+            this.game.triggerCelebration('achievement', achievement);
+        }
+    }
+
+    handleChallengeComplete(event) {
+        const challenge = event.challenge || {};
+        console.log(`🎯 Challenge Completed: ${challenge.name}`);
+
+        // Show notification via UI if available
+        if (this.ui && this.ui.gamificationPanel) {
+            this.ui.gamificationPanel.showNotification('challenge', challenge);
+        }
+
+        // Log to intel panel
+        if (this.ui) {
+            this.ui.logIntel(`🎯 CHALLENGE COMPLETE: ${challenge.name} (+${challenge.reward || 0} pts)`);
+        }
+
+        // Trigger visual celebration effect
+        if (this.game) {
+            this.game.triggerCelebration('challenge', challenge);
+        }
     }
 
     disconnect() {

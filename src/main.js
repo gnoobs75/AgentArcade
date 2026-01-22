@@ -7,6 +7,9 @@ import { UIManager } from './ui/UIManager.js';
 import { Dashboard } from './ui/Dashboard.js';
 import { TavernConfig } from './tavern/TavernConfig.js';
 import { ControlPanel } from './tavern/ControlPanel.js';
+import { TokenDashboard } from './ui/components/TokenDashboard.js';
+import { GamificationPanel } from './ui/components/GamificationPanel.js';
+import { Timeline } from './ui/components/Timeline.js';
 
 class AgentTapper {
     constructor() {
@@ -31,6 +34,10 @@ class AgentTapper {
 
         this.isRunning = false;
         this.mode = 'idle'; // 'idle', 'demo', 'connected', 'live'
+        this.metricsVisible = false;
+
+        // Initialize enhanced components
+        this.initEnhancedComponents();
 
         this.setupEventListeners();
         this.showTitleScreen();
@@ -75,6 +82,35 @@ class AgentTapper {
             while (taskLog.children.length > 50) {
                 taskLog.removeChild(taskLog.lastChild);
             }
+        }
+
+        // Add to timeline
+        if (this.timeline) {
+            this.timeline.addEvent({
+                tool: task?.tool,
+                task: task,
+                status: status,
+                timestamp: Date.now()
+            });
+        }
+
+        // Update token dashboard if metrics available
+        if (this.tokenDashboard && task?.sessionMetrics) {
+            this.tokenDashboard.update({
+                inputTokens: task.sessionMetrics.inputTokens || 0,
+                outputTokens: task.sessionMetrics.outputTokens || 0,
+                cacheReadTokens: task.sessionMetrics.cacheReadTokens || 0,
+                totalTokens: task.sessionMetrics.totalTokens || 0,
+                estimatedCostUsd: task.sessionMetrics.estimatedCostUsd || 0,
+                durationMs: task.sessionMetrics.durationMs || 0
+            });
+        }
+
+        // Periodically refresh gamification state
+        if (this._taskCount === undefined) this._taskCount = 0;
+        this._taskCount++;
+        if (this._taskCount % 10 === 0) {
+            this.fetchGameState();
         }
     }
 
@@ -136,6 +172,148 @@ class AgentTapper {
         } else if (effect === 'turbo') {
             this.game.setTimeScale(2);
             setTimeout(() => this.game.setTimeScale(1), 5000);
+        }
+    }
+
+    initEnhancedComponents() {
+        // Add component styles to page
+        const styleEl = document.createElement('style');
+        styleEl.textContent = `
+            ${TokenDashboard.getStyles()}
+            ${GamificationPanel.getStyles()}
+            ${Timeline.getStyles()}
+
+            #metrics-row {
+                display: flex;
+                gap: 15px;
+                padding: 15px;
+                background: rgba(0, 0, 0, 0.5);
+                margin: 10px 0;
+            }
+
+            #metrics-row.hidden {
+                display: none;
+            }
+
+            #token-dashboard-container {
+                flex: 1;
+                max-width: 350px;
+            }
+
+            #timeline-container {
+                flex: 2;
+            }
+
+            #gamification-container {
+                margin-top: 15px;
+                padding-top: 15px;
+                border-top: 1px solid #333;
+            }
+
+            #gamification-container.hidden {
+                display: none;
+            }
+
+            #gamification-container h4 {
+                color: #ff8800;
+                font-size: 10px;
+                margin-bottom: 10px;
+            }
+
+            .panel-section {
+                margin-top: 10px;
+            }
+        `;
+        document.head.appendChild(styleEl);
+
+        // Initialize TokenDashboard
+        const tokenContainer = document.getElementById('token-dashboard-container');
+        if (tokenContainer) {
+            this.tokenDashboard = new TokenDashboard(tokenContainer);
+        }
+
+        // Initialize Timeline
+        const timelineContainer = document.getElementById('timeline-container');
+        if (timelineContainer) {
+            this.timeline = new Timeline(timelineContainer);
+        }
+
+        // Initialize GamificationPanel
+        const gamificationContainer = document.getElementById('gamification-panel');
+        if (gamificationContainer) {
+            this.gamificationPanel = new GamificationPanel(gamificationContainer);
+        }
+
+        // Setup metrics button
+        const metricsBtn = document.getElementById('metricsBtn');
+        if (metricsBtn) {
+            metricsBtn.addEventListener('click', () => this.toggleMetricsPanel());
+        }
+
+        // Fetch initial game state
+        this.fetchGameState();
+    }
+
+    async fetchGameState() {
+        try {
+            const response = await fetch('http://localhost:3001/gamestate');
+            if (response.ok) {
+                const state = await response.json();
+
+                // Update gamification panel
+                if (this.gamificationPanel) {
+                    this.gamificationPanel.update({
+                        score: state.scoring?.score || 0,
+                        highScore: state.scoring?.highScore || 0,
+                        combo: state.scoring?.combo || 0,
+                        multiplier: state.scoring?.multiplier || 1,
+                        streak: state.scoring?.streak || 0,
+                        achievements: state.achievements,
+                        challenges: state.challenges
+                    });
+                }
+
+                // Update token dashboard
+                if (this.tokenDashboard && state.metrics) {
+                    this.tokenDashboard.update({
+                        inputTokens: state.metrics.totalInputTokens || 0,
+                        outputTokens: state.metrics.totalOutputTokens || 0,
+                        cacheReadTokens: state.metrics.totalCacheReadTokens || 0,
+                        totalTokens: state.metrics.totalTokens || 0,
+                        estimatedCostUsd: state.metrics.totalCostUsd || 0,
+                        durationMs: state.metrics.totalDurationMs || 0
+                    });
+                }
+            }
+        } catch (e) {
+            // Server not available
+        }
+    }
+
+    toggleMetricsPanel() {
+        this.metricsVisible = !this.metricsVisible;
+
+        // Toggle metrics row
+        const metricsRow = document.getElementById('metrics-row');
+        if (metricsRow) {
+            metricsRow.classList.toggle('hidden', !this.metricsVisible);
+        }
+
+        // Toggle gamification panel
+        const gamificationContainer = document.getElementById('gamification-container');
+        if (gamificationContainer) {
+            gamificationContainer.classList.toggle('hidden', !this.metricsVisible);
+        }
+
+        // Refresh game state when showing
+        if (this.metricsVisible) {
+            this.fetchGameState();
+        }
+
+        // Update button text
+        const btn = document.getElementById('metricsBtn');
+        if (btn) {
+            btn.textContent = this.metricsVisible ? '📊 HIDE METRICS' : '📊 METRICS';
         }
     }
 

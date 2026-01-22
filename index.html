@@ -88,6 +88,10 @@
             --glow-color: rgba(255, 0, 100, 0.5);
         }
 
+        .cabinet-tamagotchi {
+            --glow-color: rgba(155, 188, 15, 0.5);
+        }
+
         .cabinet-screen {
             width: 220px;
             height: 180px;
@@ -267,6 +271,96 @@
             background: linear-gradient(180deg, #ff0066 0%, #cc0052 100%);
         }
 
+        .cabinet-tamagotchi .cabinet-marquee {
+            background: linear-gradient(180deg, #9bbc0f 0%, #8bac0f 100%);
+            color: #0f380f;
+        }
+
+        /* Tamagotchi Screen Animation */
+        .tamagotchi-animation {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            background: #9bbc0f;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .pet-sprite {
+            width: 40px;
+            height: 40px;
+            background: #0f380f;
+            position: relative;
+            animation: petBounce 1s ease-in-out infinite;
+        }
+
+        .pet-sprite::before {
+            content: '';
+            position: absolute;
+            top: 5px;
+            left: 8px;
+            width: 8px;
+            height: 8px;
+            background: #9bbc0f;
+            box-shadow: 16px 0 0 #9bbc0f;
+        }
+
+        .pet-sprite::after {
+            content: '';
+            position: absolute;
+            bottom: 8px;
+            left: 12px;
+            width: 16px;
+            height: 4px;
+            background: #9bbc0f;
+        }
+
+        @keyframes petBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-8px); }
+        }
+
+        .pet-hearts {
+            position: absolute;
+            top: 20%;
+            font-size: 12px;
+            animation: heartFloat 2s ease-in-out infinite;
+        }
+
+        @keyframes heartFloat {
+            0%, 100% { opacity: 0; transform: translateY(0); }
+            50% { opacity: 1; transform: translateY(-10px); }
+        }
+
+        .tamagotchi-stats {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-around;
+        }
+
+        .tama-stat-bar {
+            width: 30px;
+            height: 6px;
+            background: #306230;
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .tama-stat-fill {
+            height: 100%;
+            background: #0f380f;
+            animation: statPulse 3s ease-in-out infinite;
+        }
+
+        @keyframes statPulse {
+            0%, 100% { width: 80%; }
+            50% { width: 60%; }
+        }
+
         .cabinet-controls {
             display: flex;
             justify-content: center;
@@ -438,6 +532,29 @@
             <div class="cabinet-controls">
                 <div class="control-btn red"></div>
                 <div class="control-btn blue"></div>
+                <div class="control-btn green"></div>
+            </div>
+            <div class="play-text">CLICK TO PLAY</div>
+        </a>
+
+        <!-- Tamagotchi Cabinet -->
+        <a href="tamagotchi.html" class="cabinet cabinet-tamagotchi" style="text-decoration:none;color:inherit;display:block">
+            <div class="cabinet-screen">
+                <div class="screen-content tamagotchi-animation">
+                    <div class="pet-sprite"></div>
+                    <div class="pet-hearts">❤️</div>
+                    <div class="tamagotchi-stats">
+                        <div class="tama-stat-bar"><div class="tama-stat-fill"></div></div>
+                        <div class="tama-stat-bar"><div class="tama-stat-fill" style="animation-delay: 0.5s"></div></div>
+                        <div class="tama-stat-bar"><div class="tama-stat-fill" style="animation-delay: 1s"></div></div>
+                    </div>
+                </div>
+            </div>
+            <div class="cabinet-marquee">CLAUDE-GOTCHI</div>
+            <div class="cabinet-label">Raise your virtual<br>agent pet</div>
+            <div class="joystick"></div>
+            <div class="cabinet-controls">
+                <div class="control-btn yellow"></div>
                 <div class="control-btn green"></div>
             </div>
             <div class="play-text">CLICK TO PLAY</div>

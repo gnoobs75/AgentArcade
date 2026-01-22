@@ -225,6 +225,9 @@ export class MissileGame {
         // Update shields
         this.updateShields(deltaTime);
 
+        // Update floating texts
+        this.updateFloatingTexts(deltaTime);
+
         // Check collisions
         this.checkCollisions();
 
@@ -557,6 +560,10 @@ export class MissileGame {
 
         // Draw shields (on top of everything)
         this.drawShields();
+
+        // Draw celebration effects
+        this.drawFloatingTexts();
+        this.drawScreenFlash();
     }
 
     drawShields() {
@@ -871,6 +878,122 @@ export class MissileGame {
         if (this.callbacks[event]) {
             this.callbacks[event].forEach(cb => cb(data));
         }
+    }
+
+    // Trigger celebration effect for achievements/challenges
+    triggerCelebration(type, data) {
+        const colors = {
+            'achievement': ['#ffd700', '#ffaa00', '#ff8800'], // Gold
+            'challenge': ['#00ffff', '#00ddff', '#00bbff'],   // Cyan
+            'combo': ['#ff00ff', '#ff66ff', '#ff88ff']        // Magenta
+        };
+
+        const celebrationColors = colors[type] || colors.achievement;
+
+        // Create firework bursts
+        const burstCount = type === 'achievement' ? 5 : 3;
+        for (let b = 0; b < burstCount; b++) {
+            setTimeout(() => {
+                const x = 100 + Math.random() * (this.width - 200);
+                const y = 100 + Math.random() * 200;
+                this.createFireworkBurst(x, y, celebrationColors);
+            }, b * 200);
+        }
+
+        // Create screen flash
+        this.screenFlash = {
+            color: celebrationColors[0],
+            alpha: 0.3,
+            duration: 500,
+            startTime: Date.now()
+        };
+
+        // Create floating text
+        const text = type === 'achievement'
+            ? `🏆 ${data.name || 'Achievement!'}`
+            : type === 'challenge'
+            ? `🎯 ${data.name || 'Challenge Complete!'}`
+            : `🔥 ${data}x COMBO!`;
+
+        this.floatingTexts = this.floatingTexts || [];
+        this.floatingTexts.push({
+            text: text,
+            x: this.width / 2,
+            y: this.height / 2,
+            alpha: 1,
+            scale: 1,
+            color: celebrationColors[0]
+        });
+
+        this.emit('celebration', { type, data });
+    }
+
+    createFireworkBurst(x, y, colors) {
+        const particleCount = 30;
+        for (let i = 0; i < particleCount; i++) {
+            const angle = (Math.PI * 2 * i) / particleCount;
+            const speed = 2 + Math.random() * 3;
+            const color = colors[Math.floor(Math.random() * colors.length)];
+
+            this.particles.push({
+                x: x,
+                y: y,
+                vx: Math.cos(angle) * speed,
+                vy: Math.sin(angle) * speed,
+                color: color,
+                alpha: 1,
+                size: 2 + Math.random() * 2
+            });
+        }
+    }
+
+    updateFloatingTexts(deltaTime) {
+        if (!this.floatingTexts) return;
+
+        this.floatingTexts.forEach(text => {
+            text.y -= 0.5 * deltaTime * 0.1;
+            text.alpha -= 0.01;
+            text.scale += 0.005;
+        });
+
+        this.floatingTexts = this.floatingTexts.filter(t => t.alpha > 0);
+    }
+
+    drawFloatingTexts() {
+        if (!this.floatingTexts) return;
+
+        const ctx = this.ctx;
+        this.floatingTexts.forEach(text => {
+            ctx.save();
+            ctx.globalAlpha = text.alpha;
+            ctx.fillStyle = text.color;
+            ctx.font = `${Math.floor(16 * text.scale)}px "Press Start 2P", monospace`;
+            ctx.textAlign = 'center';
+            ctx.shadowColor = text.color;
+            ctx.shadowBlur = 20;
+            ctx.fillText(text.text, text.x, text.y);
+            ctx.restore();
+        });
+    }
+
+    drawScreenFlash() {
+        if (!this.screenFlash) return;
+
+        const elapsed = Date.now() - this.screenFlash.startTime;
+        if (elapsed > this.screenFlash.duration) {
+            this.screenFlash = null;
+            return;
+        }
+
+        const progress = elapsed / this.screenFlash.duration;
+        const alpha = this.screenFlash.alpha * (1 - progress);
+
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = this.screenFlash.color;
+        ctx.fillRect(0, 0, this.width, this.height);
+        ctx.restore();
     }
 
     // Get current stats

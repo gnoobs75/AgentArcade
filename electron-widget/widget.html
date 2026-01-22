@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent Arcade Widget</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'JetBrains Mono', 'Consolas', monospace;
+            background: transparent;
+            color: #fff;
+            overflow: hidden;
+            -webkit-app-region: drag;
+        }
+
+        .widget-container {
+            background: linear-gradient(180deg, rgba(15, 5, 25, 0.95) 0%, rgba(10, 0, 20, 0.95) 100%);
+            border: 2px solid #00ffff;
+            border-radius: 12px;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .widget-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 15px;
+            background: rgba(0, 255, 255, 0.1);
+            border-bottom: 1px solid #00ffff;
+        }
+
+        .widget-title {
+            font-size: 11px;
+            color: #00ffff;
+            font-weight: bold;
+        }
+
+        .widget-controls {
+            display: flex;
+            gap: 8px;
+            -webkit-app-region: no-drag;
+        }
+
+        .widget-btn {
+            background: none;
+            border: none;
+            color: #888;
+            cursor: pointer;
+            font-size: 12px;
+            padding: 2px 6px;
+            transition: color 0.2s;
+        }
+
+        .widget-btn:hover {
+            color: #fff;
+        }
+
+        .connection-status {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 15px;
+            background: rgba(0, 0, 0, 0.3);
+            font-size: 9px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #ff4444;
+        }
+
+        .status-dot.connected {
+            background: #44ff88;
+            box-shadow: 0 0 8px #44ff88;
+        }
+
+        .status-text {
+            color: #888;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 8px;
+            padding: 12px;
+        }
+
+        .stat-box {
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 8px;
+            padding: 10px;
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 18px;
+            font-weight: bold;
+            color: #00ffff;
+        }
+
+        .stat-label {
+            font-size: 8px;
+            color: #666;
+            text-transform: uppercase;
+            margin-top: 4px;
+        }
+
+        .activity-feed {
+            flex: 1;
+            overflow-y: auto;
+            padding: 0 12px;
+        }
+
+        .activity-feed::-webkit-scrollbar {
+            width: 4px;
+        }
+
+        .activity-feed::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.3);
+        }
+
+        .activity-feed::-webkit-scrollbar-thumb {
+            background: #333;
+            border-radius: 2px;
+        }
+
+        .activity-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px;
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 6px;
+            margin-bottom: 6px;
+            font-size: 9px;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(-20px);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        .activity-icon {
+            font-size: 14px;
+        }
+
+        .activity-content {
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .activity-tool {
+            color: #00ffff;
+            font-weight: bold;
+        }
+
+        .activity-details {
+            color: #666;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .activity-time {
+            color: #444;
+            font-size: 8px;
+        }
+
+        .mini-pet {
+            padding: 12px;
+            border-top: 1px solid #333;
+            text-align: center;
+        }
+
+        .pet-display {
+            font-size: 32px;
+            margin-bottom: 8px;
+            animation: petBounce 1s ease-in-out infinite;
+        }
+
+        @keyframes petBounce {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+
+        .pet-status {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            font-size: 8px;
+            color: #888;
+        }
+
+        .pet-stat {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .pet-bar {
+            width: 40px;
+            height: 6px;
+            background: #222;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .pet-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #ff4444, #ffff44, #44ff44);
+            transition: width 0.3s ease;
+        }
+
+        .no-connection {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            flex: 1;
+            color: #666;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .no-connection-icon {
+            font-size: 40px;
+            margin-bottom: 10px;
+        }
+
+        .reconnect-btn {
+            margin-top: 15px;
+            padding: 8px 20px;
+            background: rgba(0, 255, 255, 0.1);
+            border: 1px solid #00ffff;
+            color: #00ffff;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 10px;
+            -webkit-app-region: no-drag;
+        }
+
+        .reconnect-btn:hover {
+            background: rgba(0, 255, 255, 0.2);
+        }
+    </style>
+</head>
+<body>
+    <div class="widget-container">
+        <div class="widget-header">
+            <span class="widget-title">AGENT ARCADE</span>
+            <div class="widget-controls">
+                <button class="widget-btn" onclick="openArcade()">🎮</button>
+                <button class="widget-btn" onclick="minimize()">_</button>
+            </div>
+        </div>
+
+        <div class="connection-status">
+            <span class="status-dot" id="statusDot"></span>
+            <span class="status-text" id="statusText">Disconnected</span>
+        </div>
+
+        <div id="mainContent">
+            <div class="stats-grid">
+                <div class="stat-box">
+                    <div class="stat-value" id="taskCount">0</div>
+                    <div class="stat-label">Tasks</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="scoreValue">0</div>
+                    <div class="stat-label">Score</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="tokenCount">0</div>
+                    <div class="stat-label">Tokens</div>
+                </div>
+                <div class="stat-box">
+                    <div class="stat-value" id="costValue">$0</div>
+                    <div class="stat-label">Cost</div>
+                </div>
+            </div>
+
+            <div class="activity-feed" id="activityFeed">
+                <!-- Activity items will be added here -->
+            </div>
+
+            <div class="mini-pet">
+                <div class="pet-display" id="petEmoji">🥚</div>
+                <div class="pet-status">
+                    <div class="pet-stat">
+                        ❤️
+                        <div class="pet-bar">
+                            <div class="pet-bar-fill" id="hungerBar" style="width: 80%"></div>
+                        </div>
+                    </div>
+                    <div class="pet-stat">
+                        😊
+                        <div class="pet-bar">
+                            <div class="pet-bar-fill" id="happyBar" style="width: 80%"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="noConnection" class="no-connection" style="display: none;">
+            <div class="no-connection-icon">📡</div>
+            <div>Not connected to server</div>
+            <div style="font-size: 8px; margin-top: 5px; color: #555;">
+                Run tapper-server.js to enable live updates
+            </div>
+            <button class="reconnect-btn" onclick="connect()">Connect</button>
+        </div>
+    </div>
+
+    <script>
+        const { ipcRenderer } = require('electron');
+
+        let ws = null;
+        let config = {};
+        let stats = {
+            tasks: 0,
+            score: 0,
+            tokens: 0,
+            cost: 0
+        };
+        let pet = {
+            hunger: 80,
+            happiness: 80,
+            evolution: 0
+        };
+
+        const petEmojis = ['🥚', '🐣', '🐥', '🐤', '🐔', '🦅'];
+        const activityFeed = document.getElementById('activityFeed');
+        const maxActivityItems = 20;
+
+        ipcRenderer.on('init', (event, cfg) => {
+            config = cfg;
+            connect();
+        });
+
+        function connect() {
+            const wsUrl = config.serverUrl || 'ws://localhost:8765/game';
+
+            try {
+                ws = new WebSocket(wsUrl);
+
+                ws.onopen = () => {
+                    setConnected(true);
+                    document.getElementById('mainContent').style.display = 'block';
+                    document.getElementById('noConnection').style.display = 'none';
+                };
+
+                ws.onmessage = (event) => {
+                    handleMessage(JSON.parse(event.data));
+                };
+
+                ws.onclose = () => {
+                    setConnected(false);
+                    setTimeout(() => {
+                        if (!ws || ws.readyState === WebSocket.CLOSED) {
+                            connect();
+                        }
+                    }, 5000);
+                };
+
+                ws.onerror = () => {
+                    setConnected(false);
+                };
+            } catch (e) {
+                setConnected(false);
+            }
+        }
+
+        function setConnected(connected) {
+            const dot = document.getElementById('statusDot');
+            const text = document.getElementById('statusText');
+
+            if (connected) {
+                dot.classList.add('connected');
+                text.textContent = 'Connected';
+            } else {
+                dot.classList.remove('connected');
+                text.textContent = 'Disconnected';
+                document.getElementById('mainContent').style.display = 'none';
+                document.getElementById('noConnection').style.display = 'flex';
+            }
+        }
+
+        function handleMessage(data) {
+            switch (data.type) {
+                case 'tool_invoked':
+                case 'task_started':
+                    handleTask(data);
+                    break;
+                case 'history':
+                    if (data.events) {
+                        data.events.slice(-5).forEach(e => handleTask(e));
+                    }
+                    break;
+            }
+        }
+
+        function handleTask(event) {
+            const task = event.task || {};
+            const tool = task.tool || event.tool || 'Unknown';
+
+            // Update stats
+            stats.tasks++;
+            stats.score += getToolPoints(tool);
+
+            if (event.sessionMetrics) {
+                stats.tokens = event.sessionMetrics.totalTokens || stats.tokens;
+                stats.cost = event.sessionMetrics.estimatedCostUsd || stats.cost;
+            }
+
+            updateStats();
+
+            // Add to activity feed
+            addActivity(tool, task.details || task.name || '', event.timestamp);
+
+            // Update pet
+            feedPet(tool);
+        }
+
+        function getToolPoints(tool) {
+            const points = {
+                'Read': 10, 'Write': 30, 'Edit': 25, 'Grep': 15, 'Glob': 15,
+                'Bash': 20, 'Task': 50, 'WebFetch': 20, 'WebSearch': 15
+            };
+            return points[tool] || 10;
+        }
+
+        function updateStats() {
+            document.getElementById('taskCount').textContent = stats.tasks;
+            document.getElementById('scoreValue').textContent = formatNumber(stats.score);
+            document.getElementById('tokenCount').textContent = formatNumber(stats.tokens);
+            document.getElementById('costValue').textContent = '$' + stats.cost.toFixed(2);
+        }
+
+        function formatNumber(num) {
+            if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+            if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+            return num.toString();
+        }
+
+        function addActivity(tool, details, timestamp) {
+            const icons = {
+                'Read': '📄', 'Write': '✍️', 'Edit': '✏️', 'Grep': '🔍', 'Glob': '📁',
+                'Bash': '💻', 'Task': '🤖', 'WebFetch': '🌐', 'WebSearch': '🔎'
+            };
+
+            const item = document.createElement('div');
+            item.className = 'activity-item';
+            item.innerHTML = `
+                <span class="activity-icon">${icons[tool] || '📋'}</span>
+                <div class="activity-content">
+                    <div class="activity-tool">${tool}</div>
+                    <div class="activity-details">${details || ''}</div>
+                </div>
+                <span class="activity-time">${new Date().toLocaleTimeString()}</span>
+            `;
+
+            activityFeed.insertBefore(item, activityFeed.firstChild);
+
+            while (activityFeed.children.length > maxActivityItems) {
+                activityFeed.removeChild(activityFeed.lastChild);
+            }
+        }
+
+        function feedPet(tool) {
+            // Different tools provide different nutrition
+            const nutrition = {
+                'Read': { hunger: 5, happiness: 3 },
+                'Write': { hunger: 10, happiness: 8 },
+                'Edit': { hunger: 8, happiness: 6 },
+                'Bash': { hunger: 6, happiness: 5 },
+                'Task': { hunger: 15, happiness: 10 }
+            };
+
+            const n = nutrition[tool] || { hunger: 3, happiness: 2 };
+            pet.hunger = Math.min(100, pet.hunger + n.hunger);
+            pet.happiness = Math.min(100, pet.happiness + n.happiness);
+
+            // Check evolution
+            if (stats.tasks >= 100 && pet.evolution < 5) {
+                pet.evolution = Math.min(5, Math.floor(stats.tasks / 100));
+            }
+
+            updatePet();
+        }
+
+        function updatePet() {
+            document.getElementById('petEmoji').textContent = petEmojis[pet.evolution];
+            document.getElementById('hungerBar').style.width = pet.hunger + '%';
+            document.getElementById('happyBar').style.width = pet.happiness + '%';
+        }
+
+        function minimize() {
+            ipcRenderer.send('minimize');
+        }
+
+        function openArcade() {
+            require('electron').shell.openExternal('file://' + require('path').join(__dirname, '..', 'index.html'));
+        }
+
+        // Decay pet stats over time
+        setInterval(() => {
+            pet.hunger = Math.max(0, pet.hunger - 1);
+            pet.happiness = Math.max(0, pet.happiness - 0.5);
+            updatePet();
+        }, 60000);
+
+        // Initial connection attempt
+        setTimeout(connect, 1000);
+    </script>
+</body>
+</html>
