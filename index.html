@@ -8,33 +8,31 @@
     <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
     <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
     <style>
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
 
         body {
             background: linear-gradient(180deg, #0a0a1a 0%, #1a0a2e 50%, #0d0d1a 100%);
             min-height: 100vh;
             font-family: 'JetBrains Mono', monospace;
             color: #fff;
-            overflow: hidden;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
+            overflow-x: hidden;
+            overflow-y: auto;
+        }
+
+        .arcade-header {
+            text-align: center;
+            padding: 40px 20px 30px;
+            position: sticky;
+            top: 0;
+            background: linear-gradient(180deg, #0a0a1a 0%, transparent 100%);
+            z-index: 100;
         }
 
         .arcade-title {
             font-family: 'Press Start 2P', monospace;
-            font-size: 42px;
+            font-size: 36px;
             color: #ffd700;
-            text-shadow:
-                0 0 20px #ff6b00,
-                0 0 40px #ff6b00,
-                4px 4px 0 #000;
-            margin-bottom: 10px;
+            text-shadow: 0 0 20px #ff6b00, 0 0 40px #ff6b00, 4px 4px 0 #000;
             animation: titleGlow 2s ease-in-out infinite alternate;
             letter-spacing: 4px;
         }
@@ -47,360 +45,92 @@
         .subtitle {
             font-size: 14px;
             color: #00ffff;
-            margin-bottom: 60px;
+            margin-top: 10px;
             text-shadow: 0 0 10px #00ffff;
         }
 
-        .cabinet-row {
-            display: flex;
-            gap: 60px;
-            perspective: 1000px;
+        .section {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+
+        .section-title {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 16px;
+            color: #ff6b00;
+            margin-bottom: 25px;
+            padding-left: 10px;
+            border-left: 4px solid #ff6b00;
+        }
+
+        .cabinet-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 25px;
+            margin-bottom: 50px;
         }
 
         .cabinet {
-            width: 280px;
-            height: 420px;
             background: linear-gradient(180deg, #2a2a3a 0%, #1a1a2a 50%, #0a0a1a 100%);
-            border: 4px solid #4a4a6a;
-            border-radius: 20px 20px 10px 10px;
-            position: relative;
+            border: 3px solid #4a4a6a;
+            border-radius: 15px;
+            padding: 15px;
             cursor: pointer;
             transition: all 0.3s ease;
-            transform-style: preserve-3d;
-            box-shadow:
-                0 20px 40px rgba(0, 0, 0, 0.5),
-                inset 0 2px 0 rgba(255, 255, 255, 0.1);
+            text-decoration: none;
+            color: inherit;
+            display: block;
         }
 
         .cabinet:hover {
-            transform: translateY(-15px) rotateX(5deg);
-            box-shadow:
-                0 40px 60px rgba(0, 0, 0, 0.6),
-                0 0 60px var(--glow-color),
-                inset 0 2px 0 rgba(255, 255, 255, 0.2);
-        }
-
-        .cabinet-tapper {
-            --glow-color: rgba(255, 215, 0, 0.5);
-        }
-
-        .cabinet-missile {
-            --glow-color: rgba(255, 0, 100, 0.5);
-        }
-
-        .cabinet-tamagotchi {
-            --glow-color: rgba(155, 188, 15, 0.5);
+            transform: translateY(-8px);
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4), 0 0 40px var(--glow-color, rgba(255, 215, 0, 0.3));
+            border-color: var(--accent-color, #ffd700);
         }
 
         .cabinet-screen {
-            width: 220px;
-            height: 180px;
+            width: 100%;
+            height: 120px;
             background: #000;
-            border: 6px solid #3a3a4a;
-            border-radius: 10px;
-            margin: 30px auto 15px;
-            position: relative;
+            border: 4px solid #3a3a4a;
+            border-radius: 8px;
             overflow: hidden;
-            box-shadow:
-                inset 0 0 30px rgba(0, 0, 0, 0.8),
-                0 0 20px var(--glow-color);
+            position: relative;
+            margin-bottom: 12px;
         }
 
-        .screen-content {
+        .cabinet-preview {
             width: 100%;
             height: 100%;
             display: flex;
-            flex-direction: column;
             align-items: center;
             justify-content: center;
-            padding: 15px;
-        }
-
-        /* Tapper Screen Animation */
-        .tapper-animation {
-            position: relative;
-            width: 100%;
-            height: 100%;
-        }
-
-        .tapper-bar {
-            position: absolute;
-            bottom: 20px;
-            left: 10%;
-            right: 10%;
-            height: 8px;
-            background: linear-gradient(90deg, #8B4513, #D2691E);
-            border-radius: 2px;
-        }
-
-        .tapper-bartender {
-            position: absolute;
-            bottom: 28px;
-            right: 15%;
-            width: 20px;
-            height: 30px;
-            background: #fff;
-            border-radius: 5px 5px 0 0;
-        }
-
-        .tapper-mug {
-            position: absolute;
-            bottom: 28px;
-            width: 12px;
-            height: 16px;
-            background: #ffd700;
-            border-radius: 2px;
-            animation: slideMug 2s ease-in-out infinite;
-        }
-
-        @keyframes slideMug {
-            0% { left: 75%; opacity: 1; }
-            80% { left: 15%; opacity: 1; }
-            100% { left: 15%; opacity: 0; }
-        }
-
-        .tapper-patron {
-            position: absolute;
-            bottom: 28px;
-            left: 15%;
-            width: 15px;
-            height: 25px;
-            background: #00ffff;
-            border-radius: 5px 5px 0 0;
-            animation: patronWalk 2s ease-in-out infinite;
-        }
-
-        @keyframes patronWalk {
-            0% { left: 15%; }
-            50% { left: 30%; }
-            100% { left: 15%; }
-        }
-
-        /* Missile Command Screen Animation */
-        .missile-animation {
-            position: relative;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(180deg, #000 0%, #1a0a2e 100%);
-        }
-
-        .missile-cities {
-            position: absolute;
-            bottom: 10px;
-            left: 0;
-            right: 0;
-            display: flex;
-            justify-content: space-around;
-            padding: 0 10px;
-        }
-
-        .missile-city {
-            width: 25px;
-            height: 15px;
-            background: #00ffff;
-            clip-path: polygon(10% 100%, 0% 60%, 20% 40%, 40% 60%, 50% 20%, 60% 60%, 80% 40%, 100% 60%, 90% 100%);
-        }
-
-        .missile-turret {
-            position: absolute;
-            bottom: 25px;
-            left: 50%;
-            transform: translateX(-50%);
-            width: 20px;
-            height: 20px;
-            background: #ffd700;
-            clip-path: polygon(50% 0%, 100% 100%, 0% 100%);
-        }
-
-        .incoming-missile {
-            position: absolute;
-            width: 4px;
-            height: 4px;
-            background: #ff0066;
-            border-radius: 50%;
-            box-shadow: 0 0 10px #ff0066;
-            animation: missilefall 1.5s linear infinite;
-        }
-
-        .incoming-missile:nth-child(1) { left: 20%; animation-delay: 0s; }
-        .incoming-missile:nth-child(2) { left: 50%; animation-delay: 0.5s; }
-        .incoming-missile:nth-child(3) { left: 80%; animation-delay: 1s; }
-
-        @keyframes missilefall {
-            0% { top: 10%; opacity: 1; }
-            70% { top: 50%; opacity: 1; }
-            71% { opacity: 0; transform: scale(3); }
-            100% { top: 50%; opacity: 0; }
-        }
-
-        .explosion {
-            position: absolute;
-            width: 20px;
-            height: 20px;
-            border-radius: 50%;
-            background: radial-gradient(circle, #fff, #ff6600, transparent);
-            animation: explode 1.5s ease-out infinite;
-        }
-
-        .explosion:nth-child(4) { left: 18%; top: 50%; animation-delay: 0s; }
-        .explosion:nth-child(5) { left: 48%; top: 50%; animation-delay: 0.5s; }
-        .explosion:nth-child(6) { left: 78%; top: 50%; animation-delay: 1s; }
-
-        @keyframes explode {
-            0% { transform: scale(0); opacity: 0; }
-            70% { transform: scale(0); opacity: 0; }
-            75% { transform: scale(1); opacity: 1; }
-            100% { transform: scale(2); opacity: 0; }
+            font-size: 40px;
+            background: var(--preview-bg, #111);
         }
 
         .cabinet-marquee {
             font-family: 'Press Start 2P', monospace;
-            font-size: 14px;
+            font-size: 10px;
             text-align: center;
-            padding: 15px;
-            color: #fff;
-            text-shadow: 2px 2px 0 #000;
-        }
-
-        .cabinet-tapper .cabinet-marquee {
-            background: linear-gradient(180deg, #ffd700 0%, #ff8c00 100%);
-            color: #000;
-        }
-
-        .cabinet-missile .cabinet-marquee {
-            background: linear-gradient(180deg, #ff0066 0%, #cc0052 100%);
-        }
-
-        .cabinet-tamagotchi .cabinet-marquee {
-            background: linear-gradient(180deg, #9bbc0f 0%, #8bac0f 100%);
-            color: #0f380f;
-        }
-
-        /* Tamagotchi Screen Animation */
-        .tamagotchi-animation {
-            position: relative;
-            width: 100%;
-            height: 100%;
-            background: #9bbc0f;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .pet-sprite {
-            width: 40px;
-            height: 40px;
-            background: #0f380f;
-            position: relative;
-            animation: petBounce 1s ease-in-out infinite;
-        }
-
-        .pet-sprite::before {
-            content: '';
-            position: absolute;
-            top: 5px;
-            left: 8px;
-            width: 8px;
-            height: 8px;
-            background: #9bbc0f;
-            box-shadow: 16px 0 0 #9bbc0f;
-        }
-
-        .pet-sprite::after {
-            content: '';
-            position: absolute;
-            bottom: 8px;
-            left: 12px;
-            width: 16px;
-            height: 4px;
-            background: #9bbc0f;
-        }
-
-        @keyframes petBounce {
-            0%, 100% { transform: translateY(0); }
-            50% { transform: translateY(-8px); }
-        }
-
-        .pet-hearts {
-            position: absolute;
-            top: 20%;
-            font-size: 12px;
-            animation: heartFloat 2s ease-in-out infinite;
-        }
-
-        @keyframes heartFloat {
-            0%, 100% { opacity: 0; transform: translateY(0); }
-            50% { opacity: 1; transform: translateY(-10px); }
-        }
-
-        .tamagotchi-stats {
-            position: absolute;
-            bottom: 10px;
-            left: 10px;
-            right: 10px;
-            display: flex;
-            justify-content: space-around;
-        }
-
-        .tama-stat-bar {
-            width: 30px;
-            height: 6px;
-            background: #306230;
-            border-radius: 2px;
-            overflow: hidden;
-        }
-
-        .tama-stat-fill {
-            height: 100%;
-            background: #0f380f;
-            animation: statPulse 3s ease-in-out infinite;
-        }
-
-        @keyframes statPulse {
-            0%, 100% { width: 80%; }
-            50% { width: 60%; }
-        }
-
-        .cabinet-controls {
-            display: flex;
-            justify-content: center;
-            gap: 15px;
-            margin-top: 20px;
-        }
-
-        .control-btn {
-            width: 30px;
-            height: 30px;
-            border-radius: 50%;
-            border: 3px solid #5a5a7a;
-            cursor: pointer;
-        }
-
-        .control-btn.red { background: radial-gradient(circle at 30% 30%, #ff6666, #cc0000); }
-        .control-btn.blue { background: radial-gradient(circle at 30% 30%, #6666ff, #0000cc); }
-        .control-btn.yellow { background: radial-gradient(circle at 30% 30%, #ffff66, #cccc00); }
-        .control-btn.green { background: radial-gradient(circle at 30% 30%, #66ff66, #00cc00); }
-
-        .joystick {
-            width: 50px;
-            height: 50px;
-            background: radial-gradient(circle at 30% 30%, #333, #000);
-            border-radius: 50%;
-            border: 4px solid #4a4a6a;
-            margin: 20px auto;
+            padding: 8px;
+            background: var(--marquee-bg, linear-gradient(180deg, #ffd700 0%, #ff8c00 100%));
+            color: var(--marquee-color, #000);
+            border-radius: 5px;
+            margin-bottom: 8px;
         }
 
         .cabinet-label {
-            font-family: 'Press Start 2P', monospace;
             font-size: 10px;
             color: #888;
             text-align: center;
-            margin-top: 15px;
+            line-height: 1.4;
         }
 
         .play-text {
             font-family: 'Press Start 2P', monospace;
-            font-size: 8px;
+            font-size: 7px;
             color: #0f0;
             text-align: center;
             animation: blink 1s infinite;
@@ -412,16 +142,34 @@
             51%, 100% { opacity: 0; }
         }
 
+        /* Game-specific colors */
+        .cabinet-tapper { --accent-color: #ffd700; --glow-color: rgba(255, 215, 0, 0.4); --marquee-bg: linear-gradient(180deg, #ffd700 0%, #ff8c00 100%); }
+        .cabinet-missile { --accent-color: #ff0066; --glow-color: rgba(255, 0, 102, 0.4); --marquee-bg: linear-gradient(180deg, #ff0066 0%, #cc0052 100%); --marquee-color: #fff; }
+        .cabinet-tamagotchi { --accent-color: #9bbc0f; --glow-color: rgba(155, 188, 15, 0.4); --marquee-bg: linear-gradient(180deg, #9bbc0f 0%, #8bac0f 100%); --marquee-color: #0f380f; }
+        .cabinet-invaders { --accent-color: #00ff00; --glow-color: rgba(0, 255, 0, 0.4); --marquee-bg: linear-gradient(180deg, #00ff00 0%, #00cc00 100%); --marquee-color: #000; }
+        .cabinet-tetris { --accent-color: #6644aa; --glow-color: rgba(102, 68, 170, 0.4); --marquee-bg: linear-gradient(180deg, #9966ff 0%, #6644aa 100%); --marquee-color: #fff; }
+        .cabinet-rhythm { --accent-color: #ff6600; --glow-color: rgba(255, 102, 0, 0.4); --marquee-bg: linear-gradient(180deg, #ff6600 0%, #ffcc00 100%); --marquee-color: #000; }
+        .cabinet-tower { --accent-color: #00ccff; --glow-color: rgba(0, 204, 255, 0.4); --marquee-bg: linear-gradient(180deg, #00ccff 0%, #0088cc 100%); --marquee-color: #fff; }
+        .cabinet-doctor { --accent-color: #ff4444; --glow-color: rgba(255, 68, 68, 0.4); --marquee-bg: linear-gradient(180deg, #ff4444 0%, #cc0000 100%); --marquee-color: #fff; }
+        .cabinet-duckhunt { --accent-color: #88cc44; --glow-color: rgba(136, 204, 68, 0.4); --marquee-bg: linear-gradient(180deg, #88cc44 0%, #669933 100%); --marquee-color: #000; }
+        .cabinet-shooter { --accent-color: #0088ff; --glow-color: rgba(0, 136, 255, 0.4); --marquee-bg: linear-gradient(180deg, #0088ff 0%, #0066cc 100%); --marquee-color: #fff; }
+        .cabinet-cockpit { --accent-color: #00ccff; --glow-color: rgba(0, 204, 255, 0.4); --marquee-bg: linear-gradient(180deg, #003366 0%, #001133 100%); --marquee-color: #00ccff; }
+        .cabinet-terminal { --accent-color: #00ff00; --glow-color: rgba(0, 255, 0, 0.4); --marquee-bg: #001100; --marquee-color: #00ff00; }
+        .cabinet-city { --accent-color: #ffcc00; --glow-color: rgba(255, 204, 0, 0.4); --marquee-bg: linear-gradient(180deg, #1a1a3a 0%, #0a0a20 100%); --marquee-color: #ffcc00; }
+        .cabinet-nasa { --accent-color: #00ff88; --glow-color: rgba(0, 255, 136, 0.4); --marquee-bg: linear-gradient(180deg, #0a2030 0%, #051015 100%); --marquee-color: #00ff88; }
+        .cabinet-aquarium { --accent-color: #00ccff; --glow-color: rgba(0, 204, 255, 0.4); --marquee-bg: linear-gradient(180deg, #003060 0%, #001830 100%); --marquee-color: #00ccff; }
+
         .connection-status {
             position: fixed;
             bottom: 20px;
             left: 50%;
             transform: translateX(-50%);
-            font-size: 12px;
+            font-size: 11px;
             padding: 10px 20px;
-            background: rgba(0, 0, 0, 0.7);
+            background: rgba(0, 0, 0, 0.8);
             border-radius: 20px;
             border: 2px solid #3a3a5a;
+            z-index: 1000;
         }
 
         .status-dot {
@@ -433,22 +181,14 @@
             animation: pulse 2s infinite;
         }
 
-        .status-dot.connected {
-            background: #00ff00;
-            box-shadow: 0 0 10px #00ff00;
-        }
-
-        .status-dot.disconnected {
-            background: #ff0000;
-            box-shadow: 0 0 10px #ff0000;
-        }
+        .status-dot.connected { background: #00ff00; box-shadow: 0 0 10px #00ff00; }
+        .status-dot.disconnected { background: #ff6600; box-shadow: 0 0 10px #ff6600; }
 
         @keyframes pulse {
             0%, 100% { opacity: 1; }
             50% { opacity: 0.5; }
         }
 
-        /* Stars background */
         .stars {
             position: fixed;
             top: 0;
@@ -474,94 +214,130 @@
         }
 
         .credits {
-            position: fixed;
-            bottom: 60px;
-            font-size: 10px;
+            text-align: center;
+            padding: 30px;
             color: #555;
+            font-size: 11px;
         }
     </style>
 </head>
 <body>
     <div class="stars" id="stars"></div>
 
-    <h1 class="arcade-title">AGENT ARCADE</h1>
-    <p class="subtitle">Claude Code Visualizer Hub</p>
-
-    <div class="cabinet-row">
-        <!-- Tapper Cabinet -->
-        <a href="tapper.html" class="cabinet cabinet-tapper" style="text-decoration:none;color:inherit;display:block">
-            <div class="cabinet-screen">
-                <div class="screen-content tapper-animation">
-                    <div class="tapper-bar"></div>
-                    <div class="tapper-bartender"></div>
-                    <div class="tapper-mug"></div>
-                    <div class="tapper-patron"></div>
-                </div>
-            </div>
-            <div class="cabinet-marquee">AGENT TAPPER</div>
-            <div class="cabinet-label">Serve agent requests<br>at the tavern bar</div>
-            <div class="joystick"></div>
-            <div class="cabinet-controls">
-                <div class="control-btn red"></div>
-                <div class="control-btn yellow"></div>
-            </div>
-            <div class="play-text">CLICK TO PLAY</div>
-        </a>
-
-        <!-- Missile Command Cabinet -->
-        <a href="missile.html" class="cabinet cabinet-missile" style="text-decoration:none;color:inherit;display:block">
-            <div class="cabinet-screen">
-                <div class="screen-content missile-animation">
-                    <div class="incoming-missile"></div>
-                    <div class="incoming-missile"></div>
-                    <div class="incoming-missile"></div>
-                    <div class="explosion"></div>
-                    <div class="explosion"></div>
-                    <div class="explosion"></div>
-                    <div class="missile-turret"></div>
-                    <div class="missile-cities">
-                        <div class="missile-city"></div>
-                        <div class="missile-city"></div>
-                        <div class="missile-city"></div>
-                    </div>
-                </div>
-            </div>
-            <div class="cabinet-marquee">AGENT COMMAND</div>
-            <div class="cabinet-label">Defend your projects<br>from incoming tasks</div>
-            <div class="joystick"></div>
-            <div class="cabinet-controls">
-                <div class="control-btn red"></div>
-                <div class="control-btn blue"></div>
-                <div class="control-btn green"></div>
-            </div>
-            <div class="play-text">CLICK TO PLAY</div>
-        </a>
-
-        <!-- Tamagotchi Cabinet -->
-        <a href="tamagotchi.html" class="cabinet cabinet-tamagotchi" style="text-decoration:none;color:inherit;display:block">
-            <div class="cabinet-screen">
-                <div class="screen-content tamagotchi-animation">
-                    <div class="pet-sprite"></div>
-                    <div class="pet-hearts">❤️</div>
-                    <div class="tamagotchi-stats">
-                        <div class="tama-stat-bar"><div class="tama-stat-fill"></div></div>
-                        <div class="tama-stat-bar"><div class="tama-stat-fill" style="animation-delay: 0.5s"></div></div>
-                        <div class="tama-stat-bar"><div class="tama-stat-fill" style="animation-delay: 1s"></div></div>
-                    </div>
-                </div>
-            </div>
-            <div class="cabinet-marquee">CLAUDE-GOTCHI</div>
-            <div class="cabinet-label">Raise your virtual<br>agent pet</div>
-            <div class="joystick"></div>
-            <div class="cabinet-controls">
-                <div class="control-btn yellow"></div>
-                <div class="control-btn green"></div>
-            </div>
-            <div class="play-text">CLICK TO PLAY</div>
-        </a>
+    <div class="arcade-header">
+        <h1 class="arcade-title">AGENT ARCADE</h1>
+        <p class="subtitle">Claude Code Visualizer Hub - 15 Experiences</p>
     </div>
 
-    <div class="credits">Powered by Claude Code Hooks</div>
+    <div class="section">
+        <h2 class="section-title">CLASSIC ARCADE</h2>
+        <div class="cabinet-grid">
+            <a href="tapper.html" class="cabinet cabinet-tapper">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#4a3728, #2a1a10);">🍺</div></div>
+                <div class="cabinet-marquee">AGENT TAPPER</div>
+                <div class="cabinet-label">Serve agent requests at the tavern bar</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+            <a href="missile.html" class="cabinet cabinet-missile">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#1a0a2e, #000);">🚀</div></div>
+                <div class="cabinet-marquee">AGENT COMMAND</div>
+                <div class="cabinet-label">Defend projects from incoming tasks</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+            <a href="tamagotchi.html" class="cabinet cabinet-tamagotchi">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: #9bbc0f;">🐣</div></div>
+                <div class="cabinet-marquee">CLAUDE-GOTCHI</div>
+                <div class="cabinet-label">Raise your virtual agent pet</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">NEW GAMES</h2>
+        <div class="cabinet-grid">
+            <a href="invaders.html" class="cabinet cabinet-invaders">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: #000;">👾</div></div>
+                <div class="cabinet-marquee">BUG HUNT</div>
+                <div class="cabinet-label">Space Invaders - Shoot down bugs</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+            <a href="tetris.html" class="cabinet cabinet-tetris">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#0a0a2a, #1a1a4a);">🧱</div></div>
+                <div class="cabinet-marquee">CODE BLOCKS</div>
+                <div class="cabinet-label">Tetris - Build with tool blocks</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+            <a href="rhythm.html" class="cabinet cabinet-rhythm">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#1a0a2e, #2d1b4e);">🎸</div></div>
+                <div class="cabinet-marquee">CODE SHRED</div>
+                <div class="cabinet-label">Guitar Hero - Rock your code</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+            <a href="tower.html" class="cabinet cabinet-tower">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#0a0a1a, #1a1a3a);">🏰</div></div>
+                <div class="cabinet-marquee">REPO GUARDIAN</div>
+                <div class="cabinet-label">Tower Defense - Protect your repo</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+            <a href="doctor.html" class="cabinet cabinet-doctor">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#1a0a2a, #2a1a4a);">💊</div></div>
+                <div class="cabinet-marquee">BUG DOCTOR</div>
+                <div class="cabinet-label">Dr. Mario - Cure code bugs</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+            <a href="duckhunt.html" class="cabinet cabinet-duckhunt">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#87ceeb, #228b22);">🦆</div></div>
+                <div class="cabinet-marquee">CODE DEBUGGER</div>
+                <div class="cabinet-label">Duck Hunt - Shoot flying bugs</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+            <a href="shooter.html" class="cabinet cabinet-shooter">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#001133, #003366);">✈️</div></div>
+                <div class="cabinet-marquee">CODE SQUADRON</div>
+                <div class="cabinet-label">1942 Shooter - Aerial combat</div>
+                <div class="play-text">CLICK TO PLAY</div>
+            </a>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2 class="section-title">DASHBOARDS</h2>
+        <div class="cabinet-grid">
+            <a href="cockpit.html" class="cabinet cabinet-cockpit">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#0a0a15, #001020);">🚀</div></div>
+                <div class="cabinet-marquee">COCKPIT</div>
+                <div class="cabinet-label">Spaceship command center</div>
+                <div class="play-text">CLICK TO VIEW</div>
+            </a>
+            <a href="terminal.html" class="cabinet cabinet-terminal">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: #001100;">💻</div></div>
+                <div class="cabinet-marquee">TERMINAL</div>
+                <div class="cabinet-label">80s hacker terminal</div>
+                <div class="play-text">CLICK TO VIEW</div>
+            </a>
+            <a href="city.html" class="cabinet cabinet-city">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#0a0a20, #2a2a4a);">🌆</div></div>
+                <div class="cabinet-marquee">PIXEL CITY</div>
+                <div class="cabinet-label">Night skyline visualization</div>
+                <div class="play-text">CLICK TO VIEW</div>
+            </a>
+            <a href="nasa.html" class="cabinet cabinet-nasa">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#0a1520, #051015);">🛰️</div></div>
+                <div class="cabinet-marquee">NASA CONTROL</div>
+                <div class="cabinet-label">Mission control dashboard</div>
+                <div class="play-text">CLICK TO VIEW</div>
+            </a>
+            <a href="aquarium.html" class="cabinet cabinet-aquarium">
+                <div class="cabinet-screen"><div class="cabinet-preview" style="background: linear-gradient(#001830, #003060);">🐠</div></div>
+                <div class="cabinet-marquee">AQUARIUM</div>
+                <div class="cabinet-label">Relaxing pixel fish tank</div>
+                <div class="play-text">CLICK TO VIEW</div>
+            </a>
+        </div>
+    </div>
+
+    <div class="credits">Powered by Claude Code Hooks | Agent Arcade v2.0</div>
 
     <div class="connection-status" id="status">
         <span class="status-dot disconnected" id="statusDot"></span>
@@ -593,7 +369,7 @@
                 };
                 ws.onerror = () => {
                     document.getElementById('statusDot').className = 'status-dot disconnected';
-                    document.getElementById('statusText').textContent = 'Start tapper-server.js for live mode';
+                    document.getElementById('statusText').textContent = 'Demo mode - Start tapper-server.js for live';
                 };
             } catch (e) {
                 document.getElementById('statusDot').className = 'status-dot disconnected';
@@ -603,16 +379,6 @@
 
         checkConnection();
         setInterval(checkConnection, 5000);
-
-        // Add hover sound effect (visual only for now)
-        document.querySelectorAll('.cabinet').forEach(cabinet => {
-            cabinet.addEventListener('mouseenter', () => {
-                cabinet.querySelector('.play-text').style.color = '#fff';
-            });
-            cabinet.addEventListener('mouseleave', () => {
-                cabinet.querySelector('.play-text').style.color = '#0f0';
-            });
-        });
     </script>
 </body>
 </html>

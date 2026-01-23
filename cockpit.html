@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cockpit Dashboard - Agent Arcade</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #000;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'JetBrains Mono', monospace;
+            color: #00ccff;
+            overflow: hidden;
+        }
+
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+        }
+
+        #header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 900px;
+        }
+
+        .back-btn {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            color: #888;
+            text-decoration: none;
+            padding: 8px 15px;
+            border: 2px solid #444;
+            border-radius: 5px;
+            transition: all 0.2s;
+        }
+
+        .back-btn:hover {
+            color: #00ccff;
+            border-color: #00ccff;
+        }
+
+        h1 {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 18px;
+            color: #00ccff;
+            text-shadow: 0 0 10px #00ccff;
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        .icon-btn {
+            background: rgba(0, 204, 255, 0.1);
+            border: 2px solid #00ccff;
+            color: #00ccff;
+            font-size: 18px;
+            width: 36px;
+            height: 36px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .icon-btn:hover {
+            background: rgba(0, 204, 255, 0.2);
+        }
+
+        #game-wrapper { position: relative; }
+
+        #gameCanvas {
+            border: 3px solid #00ccff;
+            border-radius: 8px;
+            box-shadow: 0 0 40px #00ccff33, inset 0 0 100px rgba(0, 204, 255, 0.05);
+        }
+
+        #connectionStatus {
+            position: absolute;
+            top: 55px;
+            right: 15px;
+            font-family: 'Press Start 2P', monospace;
+            font-size: 8px;
+            padding: 5px 10px;
+            background: rgba(0, 20, 40, 0.9);
+            border: 1px solid #00ccff44;
+            border-radius: 3px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.connected { background: #00ff00; box-shadow: 0 0 10px #00ff00; }
+        .status-dot.disconnected { background: #ff6600; box-shadow: 0 0 10px #ff6600; }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        #controls {
+            display: flex;
+            gap: 15px;
+            margin-top: 10px;
+        }
+
+        .control-hint {
+            font-size: 9px;
+            color: #666;
+            padding: 6px 10px;
+            background: rgba(0, 20, 40, 0.8);
+            border-radius: 3px;
+            border: 1px solid #333;
+        }
+
+        .control-hint kbd {
+            background: #222;
+            padding: 2px 5px;
+            border-radius: 2px;
+            color: #00ccff;
+        }
+
+        .game-notification {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-family: 'Press Start 2P', monospace;
+            font-size: 20px;
+            color: #00ccff;
+            text-shadow: 0 0 20px #00ccff;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .game-notification.fade-out { opacity: 0; transition: opacity 0.3s; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="header">
+            <a href="index.html" class="back-btn">← ARCADE</a>
+            <h1>COCKPIT DASHBOARD</h1>
+            <div class="header-controls">
+                <button class="icon-btn" id="soundBtn">🔊</button>
+                <button class="icon-btn" id="helpBtn">❓</button>
+            </div>
+        </div>
+
+        <div id="game-wrapper">
+            <canvas id="gameCanvas" width="900" height="600"></canvas>
+            <div id="connectionStatus">
+                <span class="status-dot disconnected"></span>
+                <span>CHECKING...</span>
+            </div>
+        </div>
+
+        <div id="controls">
+            <span class="control-hint"><kbd>H</kbd> Help</span>
+            <span class="control-hint"><kbd>M</kbd> Sound</span>
+            <span class="control-hint"><kbd>ESC</kbd> Exit</span>
+        </div>
+    </div>
+
+    <script type="module" src="src/cockpit/main.js"></script>
+</body>
+</html>

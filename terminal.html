@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hacker Terminal - Agent Arcade</title>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: #000;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Courier New', monospace;
+            color: #00ff00;
+            overflow: hidden;
+        }
+
+        #game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+        }
+
+        #header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            width: 100%;
+            max-width: 900px;
+        }
+
+        .back-btn {
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            color: #00aa00;
+            text-decoration: none;
+            padding: 8px 15px;
+            border: 1px solid #00aa00;
+            transition: all 0.2s;
+        }
+
+        .back-btn:hover {
+            color: #00ff00;
+            border-color: #00ff00;
+            text-shadow: 0 0 10px #00ff00;
+        }
+
+        h1 {
+            font-family: 'Courier New', monospace;
+            font-size: 16px;
+            color: #00ff00;
+            text-shadow: 0 0 10px #00ff00;
+            letter-spacing: 4px;
+        }
+
+        .header-controls {
+            display: flex;
+            gap: 10px;
+        }
+
+        .icon-btn {
+            background: transparent;
+            border: 1px solid #00aa00;
+            color: #00ff00;
+            font-size: 16px;
+            width: 32px;
+            height: 32px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .icon-btn:hover {
+            border-color: #00ff00;
+            text-shadow: 0 0 10px #00ff00;
+        }
+
+        #game-wrapper {
+            position: relative;
+            border: 3px solid #003300;
+            border-radius: 20px;
+            padding: 10px;
+            background: #001100;
+            box-shadow:
+                0 0 20px rgba(0, 255, 0, 0.1),
+                inset 0 0 50px rgba(0, 0, 0, 0.5);
+        }
+
+        #gameCanvas {
+            border-radius: 10px;
+        }
+
+        #connectionStatus {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            font-family: 'Courier New', monospace;
+            font-size: 10px;
+            color: #00aa00;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            animation: blink 1s infinite;
+        }
+
+        .status-dot.connected { background: #00ff00; box-shadow: 0 0 10px #00ff00; }
+        .status-dot.disconnected { background: #ff6600; }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        #controls {
+            display: flex;
+            gap: 20px;
+            margin-top: 10px;
+        }
+
+        .control-hint {
+            font-size: 10px;
+            color: #006600;
+            padding: 5px 10px;
+            border: 1px solid #003300;
+        }
+
+        .control-hint kbd {
+            color: #00ff00;
+        }
+
+        .game-notification {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-family: 'Courier New', monospace;
+            font-size: 18px;
+            color: #00ff00;
+            text-shadow: 0 0 20px #00ff00;
+            z-index: 1000;
+            pointer-events: none;
+        }
+
+        .game-notification.fade-out { opacity: 0; transition: opacity 0.3s; }
+
+        /* CRT monitor frame effect */
+        #game-wrapper::before {
+            content: '';
+            position: absolute;
+            top: -5px;
+            left: -5px;
+            right: -5px;
+            bottom: -5px;
+            border: 8px solid #222;
+            border-radius: 25px;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div id="header">
+            <a href="index.html" class="back-btn">[ESC] EXIT</a>
+            <h1>>>> HACKER TERMINAL <<<</h1>
+            <div class="header-controls">
+                <button class="icon-btn" id="soundBtn">🔊</button>
+                <button class="icon-btn" id="helpBtn">?</button>
+            </div>
+        </div>
+
+        <div id="game-wrapper">
+            <canvas id="gameCanvas" width="900" height="550"></canvas>
+            <div id="connectionStatus">
+                <span class="status-dot disconnected"></span>
+                <span>SCANNING...</span>
+            </div>
+        </div>
+
+        <div id="controls">
+            <span class="control-hint"><kbd>H</kbd> HELP</span>
+            <span class="control-hint"><kbd>M</kbd> AUDIO</span>
+            <span class="control-hint"><kbd>ESC</kbd> EXIT</span>
+        </div>
+    </div>
+
+    <script type="module" src="src/terminal/main.js"></script>
+</body>
+</html>
