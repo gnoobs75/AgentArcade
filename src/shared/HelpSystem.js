@@ -66,6 +66,14 @@ export class HelpSystem {
                 text: '#ffffff',
                 accent: '#ff6688',
                 highlight: '#00ffaa'
+            },
+            military: {
+                bg: 'rgba(0, 20, 0, 0.95)',
+                border: '#00ff00',
+                title: '#00ffff',
+                text: '#00cc00',
+                accent: '#00ff00',
+                highlight: '#ffff00'
             }
         };
     }

@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GhostRider - AC-130 Gunship Simulator | Agent Arcade</title>
+    <link rel="stylesheet" href="src/ghostrider/styles.css">
+</head>
+<body>
+    <div class="game-container">
+        <!-- Main Canvas -->
+        <canvas id="gameCanvas" width="1200" height="800"></canvas>
+
+        <!-- Top HUD Bar -->
+        <div class="hud-top">
+            <div class="hud-section aircraft-info">
+                <span class="aircraft-name">AC-130U SPOOKY II</span>
+                <span class="separator">|</span>
+                <span class="mode-display">MODE: <span id="visualMode">WHOT</span></span>
+            </div>
+            <div class="hud-section flight-data">
+                <span>ALT: <span id="altitude">25,000</span> FT</span>
+                <span class="separator">|</span>
+                <span>HDG: <span id="heading">000</span>&deg;</span>
+                <span class="separator">|</span>
+                <span>ZOOM: <span id="zoomLevel">1</span>X</span>
+            </div>
+            <div class="hud-section time-display">
+                <span id="missionTime">00:00:00</span> ZULU
+            </div>
+        </div>
+
+        <!-- Connection Status -->
+        <div class="connection-bar">
+            <span id="connectionStatus"><span class="status-dot disconnected"></span> STANDBY</span>
+        </div>
+
+        <!-- Control Buttons removed - moved to footer -->
+
+        <!-- Location Display -->
+        <div class="location-display">
+            <div class="location-name">REPOSITSTAN</div>
+            <div class="location-coords">
+                <span>N 33&deg;47'12.8"</span>
+                <span>E 069&deg;23'45.2"</span>
+            </div>
+        </div>
+
+        <!-- LEFT SIDE: Hostile Factions Panel -->
+        <div class="faction-panel">
+            <div class="panel-title">HOSTILE FACTIONS</div>
+            <div class="faction-list" id="factionList">
+                <div class="no-factions">
+                    <div class="no-factions-icon">&#128269;</div>
+                    <div>SCANNING FOR HOSTILES</div>
+                    <div class="no-factions-hint">Awaiting Claude activity...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Weapon Status Panel (Bottom Left) -->
+        <div class="weapon-panel">
+            <div class="panel-title">WEAPONS SYSTEMS</div>
+            <div class="weapon-row" id="weapon1" data-weapon="0">
+                <span class="weapon-selector">&#9654;</span>
+                <span class="weapon-name">25MM GAU-12</span>
+                <div class="ammo-bar"><div class="ammo-fill" id="ammo1"></div></div>
+                <span class="ammo-count" id="ammoCount1">3000</span>
+            </div>
+            <div class="weapon-row" id="weapon2" data-weapon="1">
+                <span class="weapon-selector">&nbsp;</span>
+                <span class="weapon-name">40MM BOFORS</span>
+                <div class="ammo-bar"><div class="ammo-fill" id="ammo2"></div></div>
+                <span class="ammo-count" id="ammoCount2">256</span>
+            </div>
+            <div class="weapon-row" id="weapon3" data-weapon="2">
+                <span class="weapon-selector">&nbsp;</span>
+                <span class="weapon-name">105MM HOWITZER</span>
+                <div class="ammo-bar"><div class="ammo-fill" id="ammo3"></div></div>
+                <span class="ammo-count" id="ammoCount3">100</span>
+            </div>
+            <div class="weapon-cooldown">
+                <span>READY</span>
+                <div class="cooldown-bar"><div class="cooldown-fill" id="cooldownFill"></div></div>
+            </div>
+
+            <!-- Fire Control Computer Telemetry -->
+            <div class="control-section telemetry-section">
+                <div class="control-label">FIRE CONTROL COMPUTER</div>
+                <div class="telemetry-grid">
+                    <div class="telemetry-row">
+                        <span class="telem-label">TRK AZ</span>
+                        <span class="telem-value" id="telemAzimuth">000.0°</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="telem-label">TRK EL</span>
+                        <span class="telem-value" id="telemElevation">-15.0°</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="telem-label">SLANT RNG</span>
+                        <span class="telem-value" id="telemRange">2450m</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="telem-label">TGT VEL</span>
+                        <span class="telem-value" id="telemVelocity">0.0 m/s</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="telem-label">WIND</span>
+                        <span class="telem-value" id="telemWind">NW 12kt</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="telem-label">LEAD</span>
+                        <span class="telem-value" id="telemLead">+0.0 mils</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="telem-label">DRIFT</span>
+                        <span class="telem-value" id="telemDrift">L 0.2°</span>
+                    </div>
+                    <div class="telemetry-row">
+                        <span class="telem-label">TOF</span>
+                        <span class="telem-value" id="telemTOF">1.2s</span>
+                    </div>
+                </div>
+                <div class="fcc-status">
+                    <span class="fcc-indicator active" id="fccLock">● LOCK</span>
+                    <span class="fcc-indicator" id="fccTrack">● TRK</span>
+                    <span class="fcc-indicator" id="fccCompute">● FCC</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT SIDE: Kill Board Panel - Minimized with hover expand -->
+        <div class="killboard-panel collapsible-panel">
+            <div class="panel-title">KILL BOARD</div>
+
+            <!-- Always visible: Kill Stats -->
+            <div class="killboard-stats minimized-content">
+                <div class="killboard-stat main">
+                    <span class="stat-value" id="totalKills">0</span>
+                    <span class="stat-label">TOTAL KILLS</span>
+                </div>
+                <div class="killboard-stat">
+                    <span class="stat-value" id="totalScore">0</span>
+                    <span class="stat-label">SCORE</span>
+                </div>
+            </div>
+
+            <!-- Expandable content - shown on hover -->
+            <div class="expandable-content">
+                <!-- Target Breakdown -->
+                <div class="killboard-section">
+                    <div class="section-title">ENEMY BREAKDOWN</div>
+                    <div class="breakdown-row">
+                        <span class="breakdown-icon infantry">&#128100;</span>
+                        <span class="breakdown-label">INFANTRY</span>
+                        <span class="breakdown-value" id="killsInfantry">0</span>
+                    </div>
+                    <div class="breakdown-row">
+                        <span class="breakdown-icon vehicle">&#128663;</span>
+                        <span class="breakdown-label">VEHICLES</span>
+                        <span class="breakdown-value" id="killsVehicles">0</span>
+                    </div>
+                    <div class="breakdown-row">
+                        <span class="breakdown-icon armor">&#128188;</span>
+                        <span class="breakdown-label">ARMOR</span>
+                        <span class="breakdown-value" id="killsArmor">0</span>
+                    </div>
+                    <div class="breakdown-row">
+                        <span class="breakdown-icon structure">&#127960;</span>
+                        <span class="breakdown-label">BUNKERS</span>
+                        <span class="breakdown-value" id="killsStructures">0</span>
+                    </div>
+                    <div class="breakdown-row error">
+                        <span class="breakdown-icon error">&#9888;</span>
+                        <span class="breakdown-label">ERRORS</span>
+                        <span class="breakdown-value" id="killsErrors">0</span>
+                    </div>
+                </div>
+
+                <!-- Tool Activity -->
+                <div class="killboard-section">
+                    <div class="section-title">TOOL ACTIVITY</div>
+                    <div class="tool-activity" id="toolActivity">
+                        <div class="tool-row">
+                            <span class="tool-name">Read</span>
+                            <div class="tool-bar"><div class="tool-fill" style="width: 0%"></div></div>
+                            <span class="tool-count">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Mission Stats -->
+                <div class="killboard-section">
+                    <div class="section-title">MISSION STATS</div>
+                    <div class="mission-stat">
+                        <span>ACCURACY:</span>
+                        <span id="accuracy">0%</span>
+                    </div>
+                    <div class="mission-stat">
+                        <span>RATING:</span>
+                        <span id="missionRating" class="rating">C</span>
+                    </div>
+                    <div class="mission-stat">
+                        <span>ACTIVE TARGETS:</span>
+                        <span id="activeTargets">0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- COMMENDATIONS PANEL - Minimized with hover expand UP -->
+        <div class="commendations-panel collapsible-panel expand-up">
+            <!-- Expandable content at TOP - reveals upward as panel grows -->
+            <div class="expandable-content">
+                <div class="panel-title">&#127894; COMMENDATIONS &#127894;</div>
+
+                <!-- Service Ribbons -->
+                <div class="ribbons-section">
+                    <div class="section-title">SERVICE RIBBONS</div>
+                    <div class="ribbons-rack" id="ribbonsRack">
+                        <!-- Ribbons added dynamically -->
+                    </div>
+                </div>
+
+                <!-- Medals -->
+                <div class="medals-section">
+                    <div class="section-title">DECORATIONS</div>
+                    <div class="medals-display" id="medalsDisplay">
+                        <!-- Medals added dynamically -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Always visible: Current Rank Display -->
+            <div class="rank-display minimized-content">
+                <div class="rank-insignia" id="rankInsignia">
+                    <span class="rank-stars">&#9734;</span>
+                </div>
+                <div class="rank-info">
+                    <div class="rank-title" id="rankTitle">PRIVATE</div>
+                    <div class="rank-subtitle">U.S. AIR FORCE SPECIAL OPERATIONS</div>
+                </div>
+            </div>
+
+            <!-- Always visible: Achievement Progress -->
+            <div class="achievement-progress minimized-content">
+                <div class="section-title">NEXT PROMOTION</div>
+                <div class="progress-bar">
+                    <div class="progress-fill" id="rankProgress"></div>
+                </div>
+                <div class="progress-label" id="progressLabel">0 / 10 KILLS</div>
+            </div>
+        </div>
+
+        <!-- Target Info Panel (Bottom Right) -->
+        <div class="target-panel">
+            <div class="panel-title">TARGET ACQUISITION</div>
+            <div class="target-row">
+                <span class="target-label">TGT:</span>
+                <span class="target-value" id="targetType">NO TARGET</span>
+            </div>
+            <div class="target-row">
+                <span class="target-label">TYPE:</span>
+                <span class="target-value" id="targetClass">---</span>
+            </div>
+            <div class="target-row">
+                <span class="target-label">DIST:</span>
+                <span class="target-value" id="targetDist">---</span>
+            </div>
+            <div class="target-row">
+                <span class="target-label">STATUS:</span>
+                <span class="target-value" id="targetStatus">SCANNING</span>
+            </div>
+            <div class="target-row">
+                <span class="target-label">FACTION:</span>
+                <span class="target-value" id="targetFaction">---</span>
+            </div>
+
+            <!-- Camera Mode Controls -->
+            <div class="control-section">
+                <div class="control-label">CAMERA MODE</div>
+                <div class="mode-buttons">
+                    <div class="mode-key" data-mode="WHOT" title="White Hot">WHOT</div>
+                    <div class="mode-key" data-mode="BHOT" title="Black Hot">BHOT</div>
+                    <div class="mode-key" data-mode="TV" title="Television">TV</div>
+                    <div class="mode-key" data-mode="IR" title="Infrared">IR</div>
+                    <div class="mode-key" data-mode="FLIR" title="FLIR+">FLIR</div>
+                </div>
+            </div>
+
+            <!-- Zoom Controls -->
+            <div class="control-section">
+                <div class="control-label">ZOOM</div>
+                <div class="zoom-buttons">
+                    <div class="zoom-key" data-zoom="0.25">¼X</div>
+                    <div class="zoom-key active" data-zoom="0.5">½X</div>
+                    <div class="zoom-key" data-zoom="1">1X</div>
+                    <div class="zoom-key" data-zoom="2">2X</div>
+                    <div class="zoom-key" data-zoom="4">4X</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer Controls -->
+        <div class="footer-controls">
+            <div class="footer-row primary">
+                <button id="zenBtn" class="footer-btn active">ZEN MODE</button>
+                <button id="demoBtn" class="footer-btn">DEMO MODE</button>
+            </div>
+            <div class="footer-row secondary">
+                <a href="index.html" class="footer-btn secondary-btn">&lt; ARCADE</a>
+                <button id="soundBtn" class="footer-btn secondary-btn">&#128266; AUDIO</button>
+                <button id="helpBtn" class="footer-btn secondary-btn">? HELP</button>
+            </div>
+        </div>
+
+        <!-- Orbit Indicator -->
+        <div class="orbit-indicator">
+            <svg viewBox="0 0 60 60" class="orbit-svg">
+                <circle cx="30" cy="30" r="25" class="orbit-path"/>
+                <circle id="aircraftPos" cx="30" cy="5" r="4" class="aircraft-marker"/>
+                <polygon points="30,28 27,34 33,34" class="orbit-direction"/>
+            </svg>
+            <span class="orbit-label">ORBIT</span>
+        </div>
+
+        <!-- AC-130 Blueprint/Status Panel -->
+        <div class="blueprint-panel">
+            <div class="panel-title">AC-130U STATUS</div>
+            <div class="blueprint-diagram">
+                <svg viewBox="0 0 220 100" class="ac130-blueprint">
+                    <!-- Main Wings - LONG rectangular C-130 style spanning nearly full height -->
+                    <!-- Port wing (top in top-down view) - extends to edge -->
+                    <path d="M50,44 L50,2 Q50,0 52,0 L98,0 Q100,0 100,2 L100,44"
+                          class="blueprint-wing" fill="none" stroke="#00ff88" stroke-width="1.2"/>
+                    <!-- Starboard wing (bottom in top-down view) - extends to edge -->
+                    <path d="M50,56 L50,98 Q50,100 52,100 L98,100 Q100,100 100,98 L100,56"
+                          class="blueprint-wing" fill="none" stroke="#00ff88" stroke-width="1.2"/>
+
+                    <!-- Wing struts/ribs - more of them for long wings -->
+                    <line x1="58" y1="2" x2="58" y2="43" stroke="#00ff88" stroke-width="0.5" opacity="0.4"/>
+                    <line x1="68" y1="2" x2="68" y2="43" stroke="#00ff88" stroke-width="0.5" opacity="0.4"/>
+                    <line x1="78" y1="2" x2="78" y2="43" stroke="#00ff88" stroke-width="0.5" opacity="0.4"/>
+                    <line x1="88" y1="2" x2="88" y2="43" stroke="#00ff88" stroke-width="0.5" opacity="0.4"/>
+                    <line x1="58" y1="57" x2="58" y2="98" stroke="#00ff88" stroke-width="0.5" opacity="0.4"/>
+                    <line x1="68" y1="57" x2="68" y2="98" stroke="#00ff88" stroke-width="0.5" opacity="0.4"/>
+                    <line x1="78" y1="57" x2="78" y2="98" stroke="#00ff88" stroke-width="0.5" opacity="0.4"/>
+                    <line x1="88" y1="57" x2="88" y2="98" stroke="#00ff88" stroke-width="0.5" opacity="0.4"/>
+
+                    <!-- Fuselage - long cylindrical body -->
+                    <path d="M15,50
+                             Q15,43 25,42
+                             L185,42
+                             Q195,42 198,50
+                             Q195,58 185,58
+                             L25,58
+                             Q15,57 15,50 Z"
+                          class="blueprint-body" fill="none" stroke="#00ff88" stroke-width="1.5"/>
+
+                    <!-- Nose cone -->
+                    <ellipse cx="20" cy="50" rx="6" ry="8" class="blueprint-body" fill="none" stroke="#00ff88" stroke-width="1"/>
+
+                    <!-- Cockpit windows -->
+                    <path d="M27,46 L35,46 L37,50 L35,54 L27,54" fill="none" stroke="#00ff88" stroke-width="1" opacity="0.6"/>
+
+                    <!-- 4 Turboprop Engine Nacelles on wings - spread across long wings -->
+                    <!-- Port outer engine -->
+                    <rect x="54" y="8" width="12" height="7" rx="2" fill="none" stroke="#00ff88" stroke-width="1"/>
+                    <ellipse cx="60" cy="4" rx="4" ry="4" fill="none" stroke="#00ff88" stroke-width="0.5" opacity="0.6"/>
+                    <!-- Port inner engine -->
+                    <rect x="80" y="14" width="12" height="7" rx="2" fill="none" stroke="#00ff88" stroke-width="1"/>
+                    <ellipse cx="86" cy="10" rx="4" ry="4" fill="none" stroke="#00ff88" stroke-width="0.5" opacity="0.6"/>
+                    <!-- Starboard inner engine -->
+                    <rect x="80" y="79" width="12" height="7" rx="2" fill="none" stroke="#00ff88" stroke-width="1"/>
+                    <ellipse cx="86" cy="90" rx="4" ry="4" fill="none" stroke="#00ff88" stroke-width="0.5" opacity="0.6"/>
+                    <!-- Starboard outer engine -->
+                    <rect x="54" y="85" width="12" height="7" rx="2" fill="none" stroke="#00ff88" stroke-width="1"/>
+                    <ellipse cx="60" cy="96" rx="4" ry="4" fill="none" stroke="#00ff88" stroke-width="0.5" opacity="0.6"/>
+
+                    <!-- Tail Section -->
+                    <!-- Vertical Stabilizer -->
+                    <rect x="188" y="46" width="12" height="8" fill="none" stroke="#00ff88" stroke-width="1"/>
+                    <!-- Horizontal Stabilizers - small rear wings -->
+                    <path d="M182,44 L178,28 Q178,26 180,26 L196,26 Q198,26 198,28 L194,44"
+                          fill="none" stroke="#00ff88" stroke-width="1"/>
+                    <path d="M182,56 L178,72 Q178,74 180,74 L196,74 Q198,74 198,72 L194,56"
+                          fill="none" stroke="#00ff88" stroke-width="1"/>
+
+                    <!-- Tail cone -->
+                    <path d="M198,50 L208,50" stroke="#00ff88" stroke-width="1.5"/>
+
+                    <!-- WEAPONS - Port side (bottom in top-down view) -->
+                    <!-- 25mm GAU-12 Equalizer -->
+                    <g id="wpn25mmPos" class="weapon-pos">
+                        <rect x="100" y="58" width="10" height="4" fill="#00ff88" opacity="0.8"/>
+                        <line x1="100" y1="62" x2="100" y2="68" stroke="#00ff88" stroke-width="2"/>
+                    </g>
+                    <!-- 40mm Bofors -->
+                    <g id="wpn40mmPos" class="weapon-pos">
+                        <rect x="118" y="58" width="12" height="5" fill="#00ff88" opacity="0.8"/>
+                        <line x1="118" y1="63" x2="118" y2="71" stroke="#00ff88" stroke-width="3"/>
+                    </g>
+                    <!-- 105mm Howitzer -->
+                    <g id="wpn105mmPos" class="weapon-pos">
+                        <rect x="140" y="57" width="16" height="7" fill="#00ff88" opacity="0.8"/>
+                        <line x1="140" y1="64" x2="140" y2="74" stroke="#00ff88" stroke-width="4"/>
+                    </g>
+
+                    <!-- Cargo door outline -->
+                    <rect x="108" y="43" width="22" height="14" fill="none" stroke="#00ff88" stroke-width="0.5" stroke-dasharray="2,2" opacity="0.4"/>
+
+                    <!-- Center line -->
+                    <line x1="15" y1="50" x2="208" y2="50" stroke="#00ff88" stroke-width="0.3" opacity="0.3"/>
+                </svg>
+            </div>
+            <div class="systems-status">
+                <div class="system-row">
+                    <span class="system-name">ENGINES</span>
+                    <span class="system-status ok" id="engineStatus">NOMINAL</span>
+                </div>
+                <div class="system-row">
+                    <span class="system-name">SENSORS</span>
+                    <span class="system-status ok" id="sensorStatus">ONLINE</span>
+                </div>
+                <div class="system-row">
+                    <span class="system-name">TARGETING</span>
+                    <span class="system-status ok" id="targetingStatus">ACTIVE</span>
+                </div>
+            </div>
+            <div class="weapon-heat-display">
+                <div class="heat-row">
+                    <span class="heat-label">25MM</span>
+                    <div class="heat-bar"><div class="heat-fill" id="heat25mm"></div></div>
+                </div>
+                <div class="heat-row">
+                    <span class="heat-label">40MM</span>
+                    <div class="heat-bar"><div class="heat-fill" id="heat40mm"></div></div>
+                </div>
+                <div class="heat-row">
+                    <span class="heat-label">105MM</span>
+                    <div class="heat-bar"><div class="heat-fill" id="heat105mm"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Graveyard Panel with Tombstones - Horizontal layout expanding right -->
+        <div class="graveyard-panel" id="graveyardPanel">
+            <div class="graveyard-tombstones" id="graveyardTombstones">
+                <!-- Tombstones dynamically added here -->
+            </div>
+        </div>
+
+        <!-- Coordinates Display -->
+        <div class="coords-display">
+            <span>LAT: <span id="latitude">33&deg;42'N</span></span>
+            <span>LON: <span id="longitude">117&deg;52'W</span></span>
+        </div>
+
+
+        <!-- Notification Area -->
+        <div id="notification" class="notification hidden"></div>
+
+        <!-- Kill Feed -->
+        <div class="kill-feed" id="killFeed"></div>
+    </div>
+
+    <script type="module" src="src/ghostrider/main.js"></script>
+</body>
+</html>

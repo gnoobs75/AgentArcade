@@ -1,0 +1,1847 @@
+/* GhostRider - AC-130 Gunship Simulator Styles */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    background: #000;
+    color: #00ff00;
+    font-family: 'Courier New', 'Lucida Console', monospace;
+    overflow: hidden;
+    cursor: none;
+}
+
+.game-container {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #0a0a0a;
+}
+
+#gameCanvas {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+}
+
+/* Top HUD Bar */
+.hud-top {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 50px;
+    background: rgba(0, 20, 0, 0.85);
+    border-bottom: 2px solid #00ff00;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 20px;
+    font-size: 14px;
+    letter-spacing: 1px;
+    z-index: 100;
+}
+
+.hud-section {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+}
+
+.aircraft-name {
+    color: #00ff00;
+    font-weight: bold;
+    font-size: 16px;
+    text-shadow: 0 0 10px #00ff00;
+}
+
+.separator {
+    color: #004400;
+}
+
+.mode-display {
+    color: #ffff00;
+}
+
+.flight-data span {
+    color: #00cc00;
+}
+
+.time-display {
+    color: #00ffff;
+    font-size: 16px;
+}
+
+/* Connection Bar */
+.connection-bar {
+    position: absolute;
+    top: 55px;
+    right: 20px;
+    padding: 5px 15px;
+    background: rgba(0, 20, 0, 0.7);
+    border: 1px solid #00ff00;
+    border-radius: 3px;
+    font-size: 12px;
+    z-index: 100;
+}
+
+.status-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 5px;
+    animation: pulse 1.5s infinite;
+}
+
+.status-dot.connected {
+    background: #00ff00;
+    box-shadow: 0 0 10px #00ff00;
+}
+
+.status-dot.disconnected {
+    background: #ffff00;
+    box-shadow: 0 0 10px #ffff00;
+    animation: none;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+/* Control Buttons - Top right corner */
+.control-buttons {
+    position: absolute;
+    top: 60px;
+    right: 180px;
+    display: flex;
+    gap: 10px;
+    z-index: 100;
+}
+
+.control-btn {
+    width: 40px;
+    height: 40px;
+    background: rgba(0, 40, 0, 0.8);
+    border: 2px solid #00ff00;
+    color: #00ff00;
+    font-size: 16px;
+    cursor: pointer;
+    border-radius: 5px;
+    transition: all 0.2s;
+    font-family: inherit;
+}
+
+.control-btn:hover {
+    background: #00ff00;
+    color: #000;
+    box-shadow: 0 0 15px #00ff00;
+}
+
+/* Weapon Panel */
+.weapon-panel {
+    position: absolute;
+    bottom: 20px;
+    left: 20px;
+    width: 280px;
+    background: rgba(0, 20, 0, 0.85);
+    border: 2px solid #00ff00;
+    padding: 15px;
+    z-index: 100;
+    pointer-events: all;
+    cursor: default;
+}
+
+.panel-title {
+    color: #00ffff;
+    font-size: 12px;
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid #004400;
+}
+
+.weapon-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 5px;
+    margin: 5px 0;
+    background: rgba(0, 40, 0, 0.3);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.weapon-row:hover {
+    background: rgba(0, 80, 0, 0.5);
+}
+
+.weapon-row.active {
+    background: rgba(0, 100, 0, 0.6);
+    border-left: 3px solid #00ff00;
+}
+
+.weapon-selector {
+    color: #00ff00;
+    font-size: 10px;
+    width: 15px;
+}
+
+.weapon-name {
+    flex: 1;
+    font-size: 11px;
+    color: #00cc00;
+}
+
+.ammo-bar {
+    width: 60px;
+    height: 8px;
+    background: #001100;
+    border: 1px solid #004400;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.ammo-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00ff00, #00cc00);
+    transition: width 0.3s;
+    width: 100%;
+}
+
+.ammo-fill.low {
+    background: linear-gradient(90deg, #ffff00, #ff8800);
+}
+
+.ammo-fill.critical {
+    background: linear-gradient(90deg, #ff0000, #ff4400);
+    animation: ammo-warning 0.5s infinite;
+}
+
+@keyframes ammo-warning {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+.ammo-fill.reloading {
+    background: linear-gradient(90deg, #0088ff, #00ffff);
+    animation: reload-pulse 1s infinite;
+}
+
+@keyframes reload-pulse {
+    0%, 100% { opacity: 0.8; }
+    50% { opacity: 1; }
+}
+
+.ammo-count.reloading {
+    color: #00ffff;
+    font-size: 9px;
+    animation: reload-blink 0.5s infinite;
+}
+
+@keyframes reload-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}
+
+.ammo-count {
+    font-size: 11px;
+    color: #00ff00;
+    min-width: 40px;
+    text-align: right;
+}
+
+.weapon-cooldown {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid #004400;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 10px;
+    color: #00cc00;
+}
+
+.cooldown-bar {
+    flex: 1;
+    height: 6px;
+    background: #001100;
+    border: 1px solid #004400;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.cooldown-fill {
+    height: 100%;
+    background: #00ffff;
+    width: 100%;
+    transition: width 0.1s linear;
+}
+
+/* Target Panel */
+.target-panel {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    width: 220px;
+    background: rgba(0, 20, 0, 0.85);
+    border: 2px solid #00ff00;
+    padding: 15px;
+    z-index: 100;
+}
+
+.target-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 12px;
+}
+
+.target-label {
+    color: #008800;
+}
+
+.target-value {
+    color: #00ff00;
+}
+
+.target-value.hostile {
+    color: #ff4444;
+}
+
+.target-value.friendly {
+    color: #00ffff;
+}
+
+.target-value.error {
+    color: #ff4444;
+    animation: error-pulse 0.5s infinite;
+}
+
+@keyframes error-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}
+
+.panel-divider {
+    height: 1px;
+    background: #004400;
+    margin: 10px 0;
+}
+
+.stats-section .stat-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+    font-size: 11px;
+}
+
+.stats-section .stat-row span:first-child {
+    color: #008800;
+}
+
+.stats-section .stat-row span:last-child {
+    color: #00ff00;
+}
+
+.stats-section .warning {
+    color: #ff4444 !important;
+}
+
+/* Orbit Indicator */
+.orbit-indicator {
+    position: absolute;
+    bottom: 200px;
+    right: 20px;
+    width: 80px;
+    text-align: center;
+    z-index: 100;
+}
+
+.orbit-svg {
+    width: 60px;
+    height: 60px;
+}
+
+.orbit-path {
+    fill: none;
+    stroke: #004400;
+    stroke-width: 2;
+    stroke-dasharray: 5, 5;
+}
+
+.aircraft-marker {
+    fill: #00ff00;
+    filter: drop-shadow(0 0 5px #00ff00);
+}
+
+.orbit-direction {
+    fill: #008800;
+}
+
+.orbit-label {
+    font-size: 10px;
+    color: #008800;
+    letter-spacing: 2px;
+}
+
+/* Coordinates Display */
+.coords-display {
+    position: absolute;
+    bottom: 5px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 30px;
+    font-size: 11px;
+    color: #008800;
+    z-index: 100;
+}
+
+/* Mode Indicator */
+/* Control Sections in Weapon Panel */
+.control-section {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #004400;
+}
+
+.control-label {
+    font-size: 10px;
+    color: #00ffff;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+}
+
+.mode-buttons,
+.zoom-buttons {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+}
+
+.mode-key,
+.zoom-key {
+    padding: 6px 8px;
+    min-width: 36px;
+    background: rgba(0, 40, 0, 0.7);
+    border: 1px solid #004400;
+    color: #006600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    border-radius: 3px;
+    transition: all 0.2s;
+    cursor: pointer;
+    pointer-events: all;
+}
+
+.mode-key:hover,
+.zoom-key:hover {
+    background: rgba(0, 80, 0, 0.8);
+    border-color: #00aa00;
+    color: #00ff00;
+}
+
+.mode-key.active,
+.zoom-key.active {
+    background: rgba(0, 100, 0, 0.8);
+    border-color: #00ff00;
+    color: #00ff00;
+    box-shadow: 0 0 10px rgba(0, 255, 0, 0.3);
+}
+
+/* Legacy indicators (hidden - now in weapon panel) */
+.mode-indicator,
+.zoom-indicator {
+    display: none;
+}
+
+/* === LAYOUT EDIT MODE === */
+body.layout-edit-mode {
+    cursor: move !important;
+}
+
+body.layout-edit-mode::before {
+    content: 'LAYOUT EDIT MODE - Drag panels to reposition (Press Z or ESC to save)';
+    position: fixed;
+    top: 60px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255, 200, 0, 0.9);
+    color: #000;
+    padding: 10px 30px;
+    font-size: 14px;
+    font-weight: bold;
+    letter-spacing: 1px;
+    z-index: 10000;
+    border-radius: 5px;
+    box-shadow: 0 0 20px rgba(255, 200, 0, 0.5);
+    animation: edit-mode-pulse 1s infinite;
+}
+
+@keyframes edit-mode-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.8; }
+}
+
+body.layout-edit-mode .draggable-active {
+    outline: 2px dashed #ffcc00 !important;
+    outline-offset: 3px;
+    cursor: move !important;
+    transition: outline-color 0.3s;
+}
+
+body.layout-edit-mode .draggable-active:hover {
+    outline-color: #00ff00 !important;
+    box-shadow: 0 0 15px rgba(0, 255, 0, 0.4);
+}
+
+body.layout-edit-mode .draggable-active.dragging {
+    outline-color: #ff0000 !important;
+    box-shadow: 0 0 25px rgba(255, 0, 0, 0.6);
+    opacity: 0.9;
+    z-index: 10001 !important;
+}
+
+body.layout-edit-mode #gameCanvas {
+    outline: 3px dashed #ffcc00 !important;
+}
+
+/* Fire Control Computer Telemetry */
+.telemetry-section {
+    background: rgba(0, 30, 0, 0.5);
+    margin-top: 10px;
+    padding: 8px !important;
+    border: 1px solid #004400;
+    border-radius: 3px;
+}
+
+.telemetry-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px 10px;
+}
+
+.telemetry-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 9px;
+    padding: 2px 0;
+}
+
+.telem-label {
+    color: #006600;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+}
+
+.telem-value {
+    color: #00ff00;
+    font-family: 'Courier New', monospace;
+    text-shadow: 0 0 5px rgba(0, 255, 0, 0.3);
+}
+
+.telem-value.warning {
+    color: #ffff00;
+}
+
+.telem-value.critical {
+    color: #ff4444;
+    animation: telem-blink 0.5s infinite;
+}
+
+@keyframes telem-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.5; }
+}
+
+.fcc-status {
+    display: flex;
+    justify-content: space-around;
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid #003300;
+}
+
+.fcc-indicator {
+    font-size: 8px;
+    color: #444444;
+    letter-spacing: 0.5px;
+}
+
+.fcc-indicator.active {
+    color: #00ff00;
+    text-shadow: 0 0 5px #00ff00;
+}
+
+.fcc-indicator.warning {
+    color: #ffff00;
+    text-shadow: 0 0 5px #ffff00;
+}
+
+/* Notification */
+.notification {
+    position: absolute;
+    top: 120px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 15px 30px;
+    background: rgba(0, 40, 0, 0.9);
+    border: 2px solid #00ff00;
+    color: #00ff00;
+    font-size: 16px;
+    letter-spacing: 2px;
+    z-index: 200;
+    transition: opacity 0.3s;
+    text-shadow: 0 0 10px #00ff00;
+}
+
+.notification.hidden {
+    opacity: 0;
+    pointer-events: none;
+}
+
+.notification.warning {
+    border-color: #ffff00;
+    color: #ffff00;
+    text-shadow: 0 0 10px #ffff00;
+}
+
+.notification.error {
+    border-color: #ff4444;
+    color: #ff4444;
+    text-shadow: 0 0 10px #ff4444;
+}
+
+/* Kill Feed */
+.kill-feed {
+    position: absolute;
+    top: 100px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 300px;
+    max-height: 150px;
+    overflow: hidden;
+    z-index: 100;
+}
+
+/* Location Display - Above Factions */
+.location-display {
+    position: absolute;
+    top: 55px;
+    left: 20px;
+    width: 220px;
+    background: rgba(0, 20, 0, 0.9);
+    border: 2px solid #00ffff;
+    border-bottom: none;
+    padding: 8px 12px;
+    z-index: 101;
+    text-align: center;
+}
+
+.location-name {
+    font-size: 16px;
+    font-weight: bold;
+    color: #00ffff;
+    letter-spacing: 3px;
+    text-shadow: 0 0 10px rgba(0, 255, 255, 0.5);
+    margin-bottom: 4px;
+}
+
+.location-coords {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #00cc00;
+    letter-spacing: 1px;
+}
+
+/* Faction Panel (Left Side) */
+.faction-panel {
+    position: absolute;
+    top: 110px;
+    left: 20px;
+    width: 220px;
+    max-height: 320px;
+    background: rgba(0, 20, 0, 0.85);
+    border: 2px solid #00ff00;
+    padding: 12px;
+    z-index: 100;
+    overflow-y: auto;
+}
+
+.faction-list {
+    max-height: 280px;
+    overflow-y: auto;
+}
+
+.no-factions {
+    text-align: center;
+    padding: 20px 10px;
+    color: #006600;
+    font-size: 11px;
+}
+
+.no-factions-icon {
+    font-size: 24px;
+    margin-bottom: 10px;
+    opacity: 0.5;
+}
+
+.no-factions-hint {
+    font-size: 9px;
+    color: #004400;
+    margin-top: 8px;
+}
+
+.faction-card {
+    background: rgba(0, 40, 0, 0.5);
+    border-left: 3px solid #00ff00;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    border-radius: 3px;
+    transition: all 0.2s;
+}
+
+.faction-card:hover {
+    background: rgba(0, 60, 0, 0.6);
+}
+
+.faction-name {
+    font-size: 11px;
+    color: #00ff00;
+    margin-bottom: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.faction-name .icon {
+    opacity: 0.7;
+}
+
+.faction-stats {
+    display: flex;
+    gap: 12px;
+    font-size: 9px;
+    color: #008800;
+}
+
+.faction-stats .kills {
+    color: #ff4444;
+}
+
+.faction-stats .active {
+    color: #ffff00;
+}
+
+.faction-bar {
+    height: 3px;
+    background: #002200;
+    margin-top: 5px;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.faction-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #ff4444, #ff8800);
+    transition: width 0.3s;
+}
+
+/* Kill Board Panel (Right Side) */
+.killboard-panel {
+    position: absolute;
+    top: 100px;
+    right: 20px;
+    width: 240px;
+    background: rgba(0, 20, 0, 0.85);
+    border: 2px solid #00ff00;
+    padding: 12px;
+    z-index: 100;
+    max-height: calc(100vh - 300px);
+    overflow-y: auto;
+}
+
+.killboard-stats {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 12px;
+}
+
+.killboard-stat {
+    flex: 1;
+    text-align: center;
+    padding: 8px;
+    background: rgba(0, 40, 0, 0.5);
+    border-radius: 4px;
+}
+
+.killboard-stat.main {
+    background: rgba(255, 68, 68, 0.15);
+    border: 1px solid rgba(255, 68, 68, 0.3);
+}
+
+.killboard-stat .stat-value {
+    font-size: 20px;
+    color: #00ff00;
+    font-weight: bold;
+    display: block;
+}
+
+.killboard-stat.main .stat-value {
+    color: #ff4444;
+}
+
+.killboard-stat .stat-label {
+    font-size: 8px;
+    color: #008800;
+    letter-spacing: 1px;
+}
+
+.killboard-section {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid #004400;
+}
+
+.section-title {
+    font-size: 10px;
+    color: #00ffff;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+}
+
+.breakdown-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    font-size: 11px;
+}
+
+.breakdown-icon {
+    width: 20px;
+    text-align: center;
+    font-size: 12px;
+}
+
+.breakdown-icon.infantry { color: #00ff00; }
+.breakdown-icon.vehicle { color: #ffff00; }
+.breakdown-icon.armor { color: #ff8800; }
+.breakdown-icon.structure { color: #ff00ff; }
+.breakdown-icon.error { color: #ff4444; }
+
+.breakdown-label {
+    flex: 1;
+    color: #00aa00;
+}
+
+.breakdown-value {
+    color: #00ff00;
+    min-width: 30px;
+    text-align: right;
+}
+
+.breakdown-row.error .breakdown-label,
+.breakdown-row.error .breakdown-value {
+    color: #ff4444;
+}
+
+/* Tool Activity */
+.tool-activity {
+    max-height: 100px;
+    overflow-y: auto;
+}
+
+.tool-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 0;
+    font-size: 10px;
+}
+
+.tool-name {
+    width: 50px;
+    color: #008800;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.tool-bar {
+    flex: 1;
+    height: 6px;
+    background: #002200;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.tool-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #00ff00, #00cc00);
+    transition: width 0.3s;
+}
+
+.tool-count {
+    width: 25px;
+    text-align: right;
+    color: #00ff00;
+}
+
+/* Mission Stats in Killboard */
+.mission-stat {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+    font-size: 11px;
+}
+
+.mission-stat span:first-child {
+    color: #008800;
+}
+
+.mission-stat span:last-child {
+    color: #00ff00;
+}
+
+.mission-stat .rating {
+    font-weight: bold;
+}
+
+.mission-stat .rating.s { color: #ffd700; }
+.mission-stat .rating.a { color: #00ff00; }
+.mission-stat .rating.b { color: #00ccff; }
+.mission-stat .rating.c { color: #ffff00; }
+.mission-stat .rating.d { color: #ff8800; }
+.mission-stat .rating.f { color: #ff4444; }
+
+.kill-entry {
+    padding: 5px 10px;
+    margin-bottom: 3px;
+    background: rgba(0, 40, 0, 0.7);
+    border-left: 3px solid #00ff00;
+    font-size: 11px;
+    color: #00cc00;
+    animation: killFadeIn 0.3s ease-out;
+}
+
+.kill-entry.friendly {
+    border-left-color: #ff4444;
+    color: #ff4444;
+}
+
+@keyframes killFadeIn {
+    from {
+        opacity: 0;
+        transform: translateX(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+/* COMMENDATIONS PANEL - Medals & Rank (OVER-THE-TOP AMERICAN) */
+.commendations-panel {
+    position: absolute;
+    bottom: 85px;
+    right: 270px;
+    width: 240px;
+    background: linear-gradient(180deg, rgba(20, 20, 40, 0.95) 0%, rgba(10, 10, 30, 0.95) 100%);
+    border: 2px solid #ffd700;
+    padding: 12px;
+    z-index: 100;
+    box-shadow: 0 0 20px rgba(255, 215, 0, 0.3), inset 0 0 30px rgba(255, 215, 0, 0.05);
+    pointer-events: all;
+    cursor: default;
+}
+
+.commendations-panel .panel-title {
+    color: #ffd700;
+    text-align: center;
+    font-size: 11px;
+    letter-spacing: 2px;
+    text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+    border-bottom: 1px solid #554400;
+}
+
+/* Rank Display */
+.rank-display {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 0;
+    border-bottom: 1px solid #333355;
+    margin-bottom: 10px;
+}
+
+.rank-insignia {
+    width: 50px;
+    height: 50px;
+    background: linear-gradient(135deg, #1a237e 0%, #0d47a1 50%, #1565c0 100%);
+    border: 2px solid #ffd700;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 0 10px rgba(255, 215, 0, 0.3);
+}
+
+.rank-stars {
+    font-size: 20px;
+    color: #ffd700;
+    text-shadow: 0 0 5px #ffd700;
+}
+
+.rank-info {
+    flex: 1;
+}
+
+.rank-title {
+    font-size: 12px;
+    font-weight: bold;
+    color: #ffd700;
+    text-shadow: 0 0 5px rgba(255, 215, 0, 0.5);
+}
+
+.rank-subtitle {
+    font-size: 7px;
+    color: #8888aa;
+    letter-spacing: 0.5px;
+    margin-top: 2px;
+}
+
+/* Service Ribbons */
+.ribbons-section {
+    margin-bottom: 10px;
+}
+
+.ribbons-rack {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    min-height: 24px;
+}
+
+.ribbon {
+    width: 28px;
+    height: 10px;
+    border-radius: 1px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.5);
+    position: relative;
+}
+
+.ribbon::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(180deg, rgba(255,255,255,0.3) 0%, transparent 50%, rgba(0,0,0,0.2) 100%);
+}
+
+/* Medal Display */
+.medals-section {
+    margin-bottom: 10px;
+}
+
+.medals-display {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 40px;
+    justify-content: center;
+}
+
+.medal {
+    width: 32px;
+    height: 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    animation: medalShine 3s infinite;
+}
+
+.medal-ribbon {
+    width: 20px;
+    height: 8px;
+    border-radius: 1px;
+}
+
+.medal-disc {
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 2px solid #ffd700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.5), 0 0 10px rgba(255,215,0,0.3);
+}
+
+@keyframes medalShine {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.2); }
+}
+
+/* Achievement Progress */
+.achievement-progress {
+    border-top: 1px solid #333355;
+    padding-top: 10px;
+}
+
+.progress-bar {
+    height: 12px;
+    background: #111133;
+    border: 1px solid #444466;
+    border-radius: 6px;
+    overflow: hidden;
+    margin: 8px 0;
+}
+
+.progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #ff4444, #ff8800, #ffd700);
+    width: 0%;
+    transition: width 0.5s ease-out;
+    box-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+}
+
+.progress-label {
+    font-size: 9px;
+    color: #8888aa;
+    text-align: center;
+}
+
+/* Medal unlock animation */
+@keyframes medalUnlock {
+    0% { transform: scale(0) rotate(-180deg); opacity: 0; }
+    50% { transform: scale(1.3) rotate(10deg); }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+.medal.new {
+    animation: medalUnlock 0.6s ease-out;
+}
+
+/* Ribbon Colors - Authentic Military Style */
+.ribbon.combat-action { background: linear-gradient(90deg, #0000ff 0%, #0000ff 33%, #ffffff 33%, #ffffff 66%, #ff0000 66%, #ff0000 100%); }
+.ribbon.air-medal { background: linear-gradient(90deg, #0066cc 0%, #0066cc 20%, #ffd700 20%, #ffd700 40%, #0066cc 40%, #0066cc 60%, #ffd700 60%, #ffd700 80%, #0066cc 80%); }
+.ribbon.bronze-star { background: linear-gradient(90deg, #ff0000 0%, #ff0000 15%, #ffffff 15%, #ffffff 25%, #0000ff 25%, #0000ff 75%, #ffffff 75%, #ffffff 85%, #ff0000 85%); }
+.ribbon.silver-star { background: linear-gradient(90deg, #ff0000 0%, #ff0000 10%, #ffffff 10%, #ffffff 25%, #0000ff 25%, #0000ff 50%, #ffffff 50%, #ffffff 65%, #0000ff 65%, #0000ff 75%, #ffffff 75%, #ffffff 90%, #ff0000 90%); }
+.ribbon.dfc { background: linear-gradient(90deg, #0000ff 0%, #0000ff 40%, #ffffff 40%, #ffffff 50%, #ff0000 50%, #ff0000 60%, #ffffff 60%, #ffffff 100%); }
+.ribbon.meritorious { background: linear-gradient(90deg, #8b0000 0%, #8b0000 15%, #ffd700 15%, #ffd700 25%, #ffffff 25%, #ffffff 75%, #ffd700 75%, #ffd700 85%, #8b0000 85%); }
+.ribbon.good-conduct { background: linear-gradient(90deg, #ff0000 0%, #ff0000 33%, #ffffff 33%, #ffffff 66%, #ff0000 66%); }
+.ribbon.kill-streak { background: linear-gradient(90deg, #ff4444 0%, #ff8800 50%, #ffff00 100%); }
+.ribbon.error-hunter { background: linear-gradient(90deg, #ff0000 0%, #000000 50%, #ff0000 100%); }
+.ribbon.first-blood { background: linear-gradient(90deg, #8b0000 0%, #8b0000 100%); }
+
+/* Game Over / Mission Complete Overlays */
+.overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0, 0, 0, 0.8);
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    z-index: 300;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.5s;
+}
+
+.overlay.active {
+    opacity: 1;
+    pointer-events: all;
+}
+
+.overlay-title {
+    font-size: 48px;
+    color: #00ff00;
+    text-shadow: 0 0 30px #00ff00;
+    margin-bottom: 30px;
+    letter-spacing: 5px;
+}
+
+.overlay-stats {
+    font-size: 18px;
+    color: #00cc00;
+    text-align: center;
+    line-height: 2;
+}
+
+/* Help Overlay - Using shared HelpSystem.js component */
+/* No custom styles needed - HelpSystem injects its own styles */
+
+/* Scanline overlay for authenticity */
+.scanlines {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    pointer-events: none;
+    background: repeating-linear-gradient(
+        0deg,
+        transparent,
+        transparent 2px,
+        rgba(0, 0, 0, 0.1) 2px,
+        rgba(0, 0, 0, 0.1) 4px
+    );
+    z-index: 50;
+}
+
+/* Crosshair cursor replacement (handled by canvas) */
+.game-container:hover {
+    cursor: none;
+}
+
+/* BHOT Mode overrides */
+body.bhot-mode {
+    color: #000;
+}
+
+body.bhot-mode .hud-top,
+body.bhot-mode .weapon-panel,
+body.bhot-mode .target-panel {
+    background: rgba(200, 200, 200, 0.85);
+    border-color: #000;
+}
+
+body.bhot-mode .panel-title,
+body.bhot-mode .weapon-name,
+body.bhot-mode .ammo-count,
+body.bhot-mode .target-value {
+    color: #000;
+}
+
+/* Footer Controls - Two Row Layout */
+.footer-controls {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: rgba(0, 20, 0, 0.9);
+    border-top: 2px solid #00ff00;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 0;
+    gap: 6px;
+    z-index: 100;
+}
+
+.footer-row {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 15px;
+}
+
+.footer-row.primary {
+    gap: 20px;
+}
+
+.footer-row.secondary {
+    gap: 10px;
+}
+
+.footer-btn {
+    padding: 10px 25px;
+    background: rgba(0, 60, 0, 0.8);
+    border: 2px solid #00aa00;
+    color: #00ff00;
+    font-family: 'Courier New', monospace;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
+    border-radius: 5px;
+    transition: all 0.2s;
+    text-decoration: none;
+    letter-spacing: 1px;
+}
+
+.footer-btn:hover {
+    background: #00ff00;
+    color: #000;
+    box-shadow: 0 0 20px #00ff00;
+}
+
+.footer-btn.active {
+    background: #00ff00;
+    color: #000;
+    box-shadow: 0 0 15px #00ff00;
+}
+
+/* Secondary row buttons - equal width */
+.footer-btn.secondary-btn {
+    min-width: 100px;
+    padding: 6px 15px;
+    font-size: 10px;
+    text-align: center;
+    background: rgba(0, 40, 0, 0.7);
+    border-color: #006600;
+}
+
+.footer-btn.secondary-btn:hover {
+    background: #00aa00;
+    border-color: #00ff00;
+}
+
+/* Adjust panels for two-row footer */
+.weapon-panel {
+    bottom: 85px;
+    left: 20px;
+    width: 220px;
+}
+
+.target-panel {
+    bottom: 85px;
+    right: 20px;
+    width: 220px;
+}
+
+/* Control sections in target panel */
+.target-panel .control-section {
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid #004400;
+}
+
+.target-panel .control-label {
+    font-size: 9px;
+    color: #00ffff;
+    letter-spacing: 1px;
+    margin-bottom: 6px;
+}
+
+.target-panel .mode-buttons,
+.target-panel .zoom-buttons {
+    display: flex;
+    gap: 3px;
+    flex-wrap: wrap;
+}
+
+.target-panel .mode-key,
+.target-panel .zoom-key {
+    padding: 4px 6px;
+    min-width: 32px;
+    font-size: 8px;
+}
+
+/* Adjust killboard for footer */
+.killboard-panel {
+    top: 100px;
+    bottom: auto;
+    max-height: calc(100vh - 350px);
+}
+
+.orbit-indicator {
+    bottom: 230px;
+    right: 280px;
+}
+
+.coords-display {
+    bottom: 75px;
+}
+
+/* AC-130 Blueprint Panel */
+.blueprint-panel {
+    position: absolute;
+    top: 100px;
+    left: 250px;
+    width: 220px;
+    background: rgba(0, 20, 0, 0.85);
+    border: 2px solid #00ff88;
+    padding: 12px;
+    z-index: 90;
+}
+
+.blueprint-diagram {
+    margin: 10px 0;
+    padding: 5px;
+    background: rgba(0, 10, 0, 0.5);
+    border: 1px solid #004400;
+    border-radius: 3px;
+}
+
+.ac130-blueprint {
+    width: 100%;
+    height: auto;
+}
+
+.blueprint-body {
+    stroke: #00ff88;
+    stroke-width: 1.5;
+    fill: none;
+}
+
+.blueprint-wing,
+.blueprint-tail {
+    stroke: #00aa66;
+    stroke-width: 1;
+    fill: none;
+}
+
+.blueprint-engine {
+    stroke: #00ff88;
+    fill: #002200;
+    animation: engine-pulse 2s infinite;
+}
+
+@keyframes engine-pulse {
+    0%, 100% { fill: #002200; }
+    50% { fill: #004400; }
+}
+
+.weapon-pos {
+    fill: #00ff88;
+    transition: fill 0.3s;
+}
+
+.weapon-pos.hot {
+    fill: #ffff00;
+    animation: weapon-heat 0.5s infinite;
+}
+
+.weapon-pos.overheat {
+    fill: #ff4444;
+    animation: weapon-heat 0.2s infinite;
+}
+
+@keyframes weapon-heat {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}
+
+.systems-status {
+    margin: 10px 0;
+    padding-top: 10px;
+    border-top: 1px solid #004400;
+}
+
+.system-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 3px 0;
+    font-size: 10px;
+}
+
+.system-name {
+    color: #008866;
+}
+
+.system-status {
+    font-weight: bold;
+}
+
+.system-status.ok {
+    color: #00ff88;
+}
+
+.system-status.warning {
+    color: #ffff00;
+    animation: status-blink 1s infinite;
+}
+
+.system-status.critical {
+    color: #ff4444;
+    animation: status-blink 0.3s infinite;
+}
+
+@keyframes status-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+}
+
+.weapon-heat-display {
+    padding-top: 10px;
+    border-top: 1px solid #004400;
+}
+
+.heat-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 0;
+    font-size: 10px;
+}
+
+.heat-label {
+    width: 40px;
+    color: #008866;
+}
+
+.heat-bar {
+    flex: 1;
+    height: 8px;
+    background: #001100;
+    border: 1px solid #004400;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+.heat-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #00ff88, #00aa66);
+    transition: all 0.2s;
+}
+
+.heat-fill.warm {
+    background: linear-gradient(90deg, #ffff00, #ff8800);
+}
+
+.heat-fill.hot {
+    background: linear-gradient(90deg, #ff8800, #ff4444);
+    animation: heat-pulse 0.3s infinite;
+}
+
+@keyframes heat-pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+}
+
+/* Graveyard Panel with Tombstones - CENTERED, expands outward */
+.graveyard-panel {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: 85px;
+    height: 90px;
+    max-width: calc(100vw - 520px);
+    background: transparent;
+    padding: 0;
+    z-index: 100;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+}
+
+.graveyard-tombstones {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    gap: 8px;
+    padding: 5px 10px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    max-width: 100%;
+    align-items: flex-end;
+}
+
+.graveyard-tombstones::-webkit-scrollbar {
+    height: 4px;
+}
+
+.graveyard-tombstones::-webkit-scrollbar-thumb {
+    background: #444444;
+    border-radius: 2px;
+}
+
+.tombstone {
+    min-width: 80px;
+    max-width: 100px;
+    height: 75px;
+    text-align: center;
+    padding: 8px 10px;
+    background: linear-gradient(180deg, rgba(60, 60, 60, 0.95) 0%, rgba(35, 35, 35, 0.98) 100%);
+    border-radius: 12px 12px 3px 3px;
+    border: 2px solid #666666;
+    border-bottom: 3px solid #888888;
+    position: relative;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 4px 8px rgba(0, 0, 0, 0.6);
+}
+
+.tombstone::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 50%;
+    height: 10px;
+    background: linear-gradient(180deg, rgba(80, 80, 80, 0.95) 0%, rgba(60, 60, 60, 0.9) 100%);
+    border-radius: 10px 10px 0 0;
+    border: 2px solid #666666;
+    border-bottom: none;
+}
+
+.tombstone.weathered {
+    border-color: #888888;
+    box-shadow: 0 4px 12px rgba(100, 100, 100, 0.4);
+}
+
+.tombstone.elaborate {
+    border-color: #aaaaaa;
+    box-shadow: 0 4px 15px rgba(150, 120, 80, 0.5);
+    background: linear-gradient(180deg, rgba(70, 65, 55, 0.95) 0%, rgba(40, 35, 30, 0.98) 100%);
+}
+
+.tombstone-top {
+    font-size: 16px;
+    display: block;
+    margin-bottom: 2px;
+    opacity: 0.7;
+    color: #aaaaaa;
+}
+
+.tombstone.elaborate .tombstone-top {
+    color: #cc9966;
+    opacity: 0.9;
+}
+
+.tombstone-name {
+    font-size: 11px;
+    color: #dddddd;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: block;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.5);
+}
+
+.tombstone-stats {
+    font-size: 9px;
+    color: #999999;
+    line-height: 1.3;
+}
+
+.tombstone-rip {
+    font-size: 8px;
+    color: #888888;
+    letter-spacing: 2px;
+    margin-bottom: 2px;
+    font-weight: bold;
+}
+
+.tombstone-souls {
+    font-size: 12px;
+    color: #ff6666;
+    font-weight: bold;
+    text-shadow: 0 0 5px rgba(255, 100, 100, 0.5);
+}
+
+.tombstone-kills {
+    font-size: 9px;
+    color: #aaaaaa;
+}
+
+.no-casualties {
+    font-size: 11px;
+    color: #666666;
+    text-align: center;
+    padding: 15px 20px;
+    font-style: italic;
+    white-space: nowrap;
+}
+
+.tombstone.active {
+    border-color: #00ff88;
+    animation: tombstoneGlow 2s infinite;
+}
+
+.tombstone.active .tombstone-name {
+    color: #00ff88;
+}
+
+.tombstone.active .tombstone-souls {
+    color: #00ff88;
+    text-shadow: 0 0 8px #00ff88;
+}
+
+@keyframes tombstoneGlow {
+    0%, 100% {
+        background: linear-gradient(180deg, rgba(60, 60, 60, 0.95) 0%, rgba(35, 35, 35, 0.98) 100%);
+        box-shadow: 0 4px 8px rgba(0, 0, 0, 0.6);
+    }
+    50% {
+        background: linear-gradient(180deg, rgba(0, 100, 50, 0.6) 0%, rgba(0, 60, 30, 0.7) 100%);
+        box-shadow: 0 4px 15px rgba(0, 255, 100, 0.4);
+    }
+}
+
+/* Legacy tooltip support */
+.tooltip-title {
+    font-size: 11px;
+    color: #888888;
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+    padding-bottom: 5px;
+    border-bottom: 1px solid #444444;
+}
+
+.tooltip-content {
+    font-size: 10px;
+    color: #aaaaaa;
+    line-height: 1.6;
+}
+
+.tooltip-content .faction-entry {
+    margin: 5px 0;
+    padding: 5px;
+    background: rgba(40, 40, 40, 0.5);
+    border-left: 2px solid #888888;
+}
+
+.tooltip-content .faction-entry-name {
+    color: #ffffff;
+    margin-bottom: 3px;
+}
+
+.tooltip-content .faction-entry-stats {
+    font-size: 9px;
+    color: #888888;
+}
+
+/* === COLLAPSIBLE PANELS - Minimized with hover expand === */
+.collapsible-panel {
+    transition: all 0.3s ease;
+    overflow: hidden;
+}
+
+.collapsible-panel .expandable-content {
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    transition: max-height 0.3s ease, opacity 0.2s ease;
+}
+
+.collapsible-panel:hover .expandable-content {
+    max-height: 500px;
+    opacity: 1;
+}
+
+.collapsible-panel .minimized-content {
+    transition: margin 0.3s ease;
+}
+
+/* Hover indicator */
+.collapsible-panel::after {
+    content: '▼';
+    position: absolute;
+    bottom: 5px;
+    right: 10px;
+    font-size: 8px;
+    color: #006600;
+    opacity: 0.5;
+    transition: opacity 0.2s, transform 0.3s;
+}
+
+.collapsible-panel:hover::after {
+    opacity: 0;
+    transform: rotate(180deg);
+}
+
+/* Killboard minimized state */
+.killboard-panel.collapsible-panel {
+    min-height: auto;
+}
+
+.killboard-panel.collapsible-panel:not(:hover) {
+    max-height: 120px;
+}
+
+/* Commendations panel - expands UP from bottom (bottom-anchored, grows upward) */
+.commendations-panel.collapsible-panel.expand-up {
+    display: flex;
+    flex-direction: column;
+}
+
+.commendations-panel.collapsible-panel:not(:hover) {
+    max-height: 180px;
+}
+
+/* For expand-up panels, move the expand indicator to top */
+.collapsible-panel.expand-up::after {
+    top: 5px;
+    bottom: auto;
+    content: '▲';
+}
+
+.collapsible-panel.expand-up:hover::after {
+    transform: rotate(180deg);
+}
+
+/* === MOUSE CURSOR OVER ALL PANELS === */
+/* Show cursor over all UI panels */
+.weapon-panel,
+.target-panel,
+.killboard-panel,
+.commendations-panel,
+.faction-panel,
+.blueprint-panel,
+.graveyard-panel,
+.location-display,
+.orbit-indicator,
+.hud-top,
+.footer-controls {
+    pointer-events: all;
+    cursor: default;
+}
+
+/* Show pointer for interactive elements */
+.weapon-panel button,
+.weapon-panel .weapon-row,
+.weapon-panel .mode-key,
+.weapon-panel .zoom-key,
+.target-panel .mode-key,
+.target-panel .zoom-key,
+.footer-btn,
+.control-btn {
+    cursor: pointer;
+}
+
+/* Responsive adjustments */
+@media (max-width: 1200px) {
+    #gameCanvas {
+        width: 100%;
+        height: auto;
+    }
+
+    .weapon-panel, .target-panel {
+        width: 200px;
+        padding: 10px;
+    }
+
+    .footer-controls {
+        gap: 8px;
+    }
+
+    .footer-btn {
+        padding: 8px 12px;
+        font-size: 10px;
+    }
+
+    .blueprint-panel {
+        display: none;
+    }
+}
