@@ -1845,3 +1845,387 @@ body.bhot-mode .target-value {
         display: none;
     }
 }
+
+/* ============================================
+   AFTER ACTION REPORT POPUP
+   ============================================ */
+
+.aar-popup {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%) scale(0.8);
+    width: 420px;
+    background: rgba(0, 20, 10, 0.95);
+    border: 3px solid #00ff44;
+    border-radius: 8px;
+    box-shadow:
+        0 0 40px rgba(0, 255, 68, 0.4),
+        inset 0 0 60px rgba(0, 255, 68, 0.05);
+    z-index: 10000;
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.aar-popup.visible {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+}
+
+.aar-popup::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(0, 255, 68, 0.1), transparent);
+    animation: aar-scan 3s ease-in-out infinite;
+}
+
+@keyframes aar-scan {
+    0% { left: -100%; }
+    100% { left: 200%; }
+}
+
+.aar-header {
+    background: linear-gradient(180deg, rgba(0, 40, 20, 0.9), rgba(0, 20, 10, 0.9));
+    padding: 15px 20px;
+    border-bottom: 2px solid #00ff44;
+    text-align: center;
+}
+
+.aar-title {
+    font-size: 20px;
+    font-weight: bold;
+    color: #00ff44;
+    text-shadow: 0 0 15px #00ff44;
+    letter-spacing: 3px;
+    margin-bottom: 5px;
+}
+
+.aar-subtitle {
+    font-size: 12px;
+    color: #88ffaa;
+    letter-spacing: 2px;
+}
+
+.aar-body {
+    padding: 20px;
+}
+
+.aar-section {
+    margin-bottom: 15px;
+    padding: 12px;
+    background: rgba(0, 40, 20, 0.5);
+    border: 1px solid rgba(0, 255, 68, 0.3);
+    border-radius: 4px;
+}
+
+.aar-section.warning {
+    border-color: #ff6644;
+    background: rgba(40, 20, 0, 0.5);
+}
+
+.aar-section.success {
+    border-color: #44ff88;
+    background: rgba(0, 40, 20, 0.5);
+}
+
+.aar-section-title {
+    font-size: 11px;
+    color: #66cc88;
+    letter-spacing: 2px;
+    margin-bottom: 10px;
+    text-transform: uppercase;
+}
+
+.aar-section.warning .aar-section-title {
+    color: #ff8866;
+}
+
+.aar-stats-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+}
+
+.aar-stat {
+    text-align: center;
+    padding: 8px 4px;
+    background: rgba(0, 60, 30, 0.4);
+    border-radius: 4px;
+}
+
+.aar-stat.highlight {
+    background: rgba(0, 80, 40, 0.6);
+    border: 1px solid #00ff44;
+}
+
+.aar-stat-value {
+    font-size: 22px;
+    font-weight: bold;
+    color: #00ff44;
+    text-shadow: 0 0 10px rgba(0, 255, 68, 0.5);
+}
+
+.aar-stat.highlight .aar-stat-value {
+    color: #44ffaa;
+    font-size: 24px;
+}
+
+.aar-stat-label {
+    font-size: 9px;
+    color: #66aa88;
+    letter-spacing: 1px;
+    margin-top: 3px;
+}
+
+.aar-tool-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px;
+}
+
+.aar-tool-stat {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 10px;
+    background: rgba(0, 40, 20, 0.4);
+    border-radius: 3px;
+}
+
+.aar-tool-icon {
+    font-size: 14px;
+}
+
+.aar-tool-name {
+    flex: 1;
+    font-size: 10px;
+    color: #88cc99;
+    letter-spacing: 1px;
+}
+
+.aar-tool-count {
+    font-size: 14px;
+    font-weight: bold;
+    color: #00ff44;
+}
+
+.aar-error-count {
+    font-size: 32px;
+    font-weight: bold;
+    color: #ff6644;
+    text-align: center;
+    text-shadow: 0 0 15px #ff4422;
+}
+
+.aar-clean-message {
+    font-size: 14px;
+    color: #44ff88;
+    text-align: center;
+    text-shadow: 0 0 10px rgba(68, 255, 136, 0.5);
+}
+
+.aar-footer {
+    padding: 12px 20px;
+    background: rgba(0, 30, 15, 0.8);
+    border-top: 2px solid #00ff44;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.aar-stamp {
+    font-size: 12px;
+    font-weight: bold;
+    color: #00ff44;
+    letter-spacing: 2px;
+    padding: 4px 12px;
+    border: 2px solid #00ff44;
+    border-radius: 3px;
+    text-shadow: 0 0 8px #00ff44;
+    animation: aar-blink 1s ease-in-out 3;
+}
+
+@keyframes aar-blink {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.6; }
+}
+
+.aar-timestamp {
+    font-size: 11px;
+    color: #66aa88;
+}
+
+/* ============================================
+   MEME VIEWER PANEL
+   ============================================ */
+
+.meme-panel {
+    position: fixed;
+    top: 150px;
+    right: 320px;
+    width: 320px;
+    min-width: 200px;
+    max-width: 600px;
+    min-height: 180px;
+    background: rgba(20, 10, 0, 0.95);
+    border: 3px solid #ff8800;
+    border-radius: 8px;
+    box-shadow:
+        0 0 30px rgba(255, 136, 0, 0.4),
+        inset 0 0 40px rgba(255, 136, 0, 0.05);
+    z-index: 500;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    resize: both;
+}
+
+.meme-panel.visible {
+    display: flex;
+    animation: meme-popup 0.4s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes meme-popup {
+    0% {
+        transform: scale(0.5) rotate(-10deg);
+        opacity: 0;
+    }
+    50% {
+        transform: scale(1.1) rotate(3deg);
+    }
+    100% {
+        transform: scale(1) rotate(0deg);
+        opacity: 1;
+    }
+}
+
+.meme-panel.hiding {
+    animation: meme-hide 0.3s ease-in forwards;
+}
+
+@keyframes meme-hide {
+    0% {
+        transform: scale(1);
+        opacity: 1;
+    }
+    100% {
+        transform: scale(0.5) rotate(10deg);
+        opacity: 0;
+    }
+}
+
+.meme-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    background: linear-gradient(180deg, rgba(60, 30, 0, 0.9), rgba(40, 20, 0, 0.9));
+    border-bottom: 2px solid #ff8800;
+    cursor: move;
+}
+
+.meme-title {
+    font-size: 14px;
+    font-weight: bold;
+    color: #ff8800;
+    text-shadow: 0 0 10px #ff8800;
+    letter-spacing: 2px;
+}
+
+.meme-close {
+    background: none;
+    border: 2px solid #ff6600;
+    color: #ff6600;
+    font-size: 18px;
+    width: 26px;
+    height: 26px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+}
+
+.meme-close:hover {
+    background: #ff6600;
+    color: #000;
+    transform: scale(1.1);
+}
+
+.meme-content {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    background: rgba(0, 0, 0, 0.5);
+    overflow: hidden;
+}
+
+.meme-image {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    border: 2px solid rgba(255, 136, 0, 0.3);
+    border-radius: 4px;
+    box-shadow: 0 0 20px rgba(255, 136, 0, 0.2);
+}
+
+.meme-footer {
+    padding: 6px 12px;
+    background: rgba(40, 20, 0, 0.8);
+    border-top: 2px solid #ff8800;
+    text-align: center;
+}
+
+.meme-counter {
+    font-size: 10px;
+    color: #ffaa44;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+}
+
+.meme-resize-handle {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 16px;
+    height: 16px;
+    cursor: nwse-resize;
+    background: linear-gradient(135deg, transparent 50%, #ff8800 50%);
+    border-radius: 0 0 5px 0;
+}
+
+/* Layout edit mode styling for meme panel */
+.layout-edit-mode .meme-panel {
+    display: flex !important;
+    opacity: 0.7;
+}
+
+.layout-edit-mode .meme-panel::after {
+    content: 'MEME VIEWER';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-size: 14px;
+    color: #ff8800;
+    text-shadow: 0 0 10px #ff8800;
+    letter-spacing: 2px;
+    pointer-events: none;
+}
+
+/* Meme panel dragging state */
+.meme-panel.dragging {
+    opacity: 0.8;
+    box-shadow:
+        0 0 50px rgba(255, 136, 0, 0.6),
+        inset 0 0 40px rgba(255, 136, 0, 0.1);
+}

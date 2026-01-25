@@ -4,6 +4,7 @@ import { WeaponSystem } from './WeaponSystem.js';
 import { TargetManager } from './TargetManager.js';
 import { ThermalRenderer } from './ThermalRenderer.js';
 import { SoundSystem } from './SoundSystem.js';
+import { RadioChatter } from './RadioChatter.js';
 
 export class GhostRiderGame extends BaseGame {
     constructor(canvas, ctx) {
@@ -138,6 +139,27 @@ export class GhostRiderGame extends BaseGame {
 
         // Sound system - real audio!
         this.sounds = new SoundSystem();
+
+        // Radio chatter system - crew communications
+        this.radioChatter = null;
+        this.initRadioChatter();
+
+        // Kill tracking for multi-kill detection
+        this.recentKills = [];
+        this.multiKillWindow = 2000; // ms window for multi-kill
+
+        // Reload state tracking for radio callouts
+        this.wasReloading = [false, false, false];
+    }
+
+    // Initialize radio chatter after audio context is ready
+    initRadioChatter() {
+        // Wait for sound system to initialize
+        setTimeout(() => {
+            if (this.sounds.context && this.sounds.masterGain) {
+                this.radioChatter = new RadioChatter(this.sounds.context, this.sounds.masterGain);
+            }
+        }, 500);
     }
 
     // Override start to begin ambient sound
@@ -147,6 +169,10 @@ export class GhostRiderGame extends BaseGame {
         setTimeout(() => {
             if (this.sounds.enabled) {
                 this.sounds.startAmbient();
+            }
+            // Announce on station
+            if (this.radioChatter) {
+                this.radioChatter.onMissionStart();
             }
         }, 1000);
     }
@@ -391,9 +417,15 @@ export class GhostRiderGame extends BaseGame {
 
     // Weapon controls
     selectWeapon(index) {
+        const prevIndex = this.weaponSystem.currentIndex;
         this.weaponSystem.selectWeapon(index);
         this.sounds.playWeaponSwitch();
         this.emit('weaponChanged', this.weaponSystem.currentWeapon);
+
+        // Radio chatter for weapon switch
+        if (this.radioChatter && prevIndex !== index) {
+            this.radioChatter.onWeaponSwitch(this.weaponSystem.currentWeapon.name);
+        }
     }
 
     startFiring() {
@@ -543,11 +575,59 @@ export class GhostRiderGame extends BaseGame {
                 this.weaponHeat[this.weaponSystem.currentIndex] =
                     Math.min(100, this.weaponHeat[this.weaponSystem.currentIndex] +
                     this.weaponHeatPerShot[this.weaponSystem.currentIndex]);
+
+                // Radio chatter for weapon firing (throttled in RadioChatter)
+                if (this.radioChatter && !projectile.isGatling) {
+                    const weaponType = this.weaponSystem.currentIndex === 1 ? 'bofors' : 'howitzer';
+                    this.radioChatter.onWeaponFire(weaponType);
+                }
             }
+        }
+
+        // Radio chatter for gatling fire start
+        if (this.isFiring && this.weaponSystem.currentIndex === 0 && this.radioChatter) {
+            if (!this._gatlingChatterSent) {
+                this.radioChatter.onWeaponFire('gatling');
+                this._gatlingChatterSent = true;
+            }
+        } else {
+            this._gatlingChatterSent = false;
         }
 
         // Update weapon cooldowns
         this.weaponSystem.update(deltaTime);
+
+        // Check for reload state changes for radio callouts
+        if (this.radioChatter) {
+            for (let i = 0; i < 3; i++) {
+                const isReloading = this.weaponSystem.isReloading(i);
+                if (isReloading && !this.wasReloading[i]) {
+                    // Just started reloading
+                    this.radioChatter.onReload(this.weaponSystem.weapons[i].name);
+                } else if (!isReloading && this.wasReloading[i]) {
+                    // Just finished reloading
+                    this.radioChatter.onReloadComplete();
+                }
+                this.wasReloading[i] = isReloading;
+            }
+
+            // Low ammo warnings (at 20% ammo)
+            for (let i = 0; i < 3; i++) {
+                const ammoPercent = this.weaponSystem.getAmmoPercent(i);
+                if (ammoPercent > 0 && ammoPercent <= 0.2 && !this.weaponSystem.isReloading(i)) {
+                    if (!this._lowAmmoWarned || !this._lowAmmoWarned[i]) {
+                        this._lowAmmoWarned = this._lowAmmoWarned || [false, false, false];
+                        this._lowAmmoWarned[i] = true;
+                        this.radioChatter.onLowAmmo(this.weaponSystem.weapons[i].name);
+                    }
+                } else if (ammoPercent > 0.2) {
+                    // Reset warning when ammo is replenished
+                    if (this._lowAmmoWarned) {
+                        this._lowAmmoWarned[i] = false;
+                    }
+                }
+            }
+        }
 
         // AI Gunner logic
         if (this.aiGunner.enabled) {
@@ -950,8 +1030,27 @@ export class GhostRiderGame extends BaseGame {
 
                 if (weapon.isAutoFire) {
                     // BRRRRRT! Long sustained bursts for the minigun
-                    // Infantry get shredded with long bursts, vehicles get shorter bursts
-                    const burstMax = ai.currentTarget.type === 'infantry' ? 25 : 15;
+                    // Count nearby infantry to determine burst length
+                    const nearbyInfantry = this.targetManager.targets.filter(t => {
+                        if (t.type !== 'infantry') return false;
+                        const dist = Math.sqrt(
+                            Math.pow(t.x - ai.currentTarget.x, 2) +
+                            Math.pow(t.y - ai.currentTarget.y, 2)
+                        );
+                        return dist < 120; // Count infantry within 120px
+                    });
+
+                    // Minimum 20 rounds, scale up massively for grouped infantry
+                    // If there are 3+ infantry grouped, RAIL THEM ALL with extended burst
+                    let burstMax = 20; // Minimum BRRRRT
+                    if (ai.currentTarget.type === 'infantry') {
+                        burstMax = nearbyInfantry.length >= 3 ?
+                            60 + nearbyInfantry.length * 10 : // Extended BRRRRRT for groups
+                            30; // Standard infantry burst
+                    } else {
+                        burstMax = 25; // Vehicles get 25 rounds
+                    }
+
                     if (ai.burstDelay <= 0) {
                         this.isFiring = true;
                         ai.burstCount++;
@@ -960,7 +1059,7 @@ export class GhostRiderGame extends BaseGame {
                             this.isFiring = false;
                             ai.burstCount = 0;
                             // Short pause between BRRRT bursts
-                            ai.burstDelay = 150 + Math.random() * 200;
+                            ai.burstDelay = 100 + Math.random() * 150;
                         }
                     } else {
                         this.isFiring = false;
@@ -1179,6 +1278,28 @@ export class GhostRiderGame extends BaseGame {
         } else {
             this.kills++;
             this.score += target.points;
+
+            // Track recent kills for multi-kill detection
+            const now = Date.now();
+            this.recentKills = this.recentKills.filter(k => now - k.time < this.multiKillWindow);
+            this.recentKills.push({ time: now, target });
+            const isMultiKill = this.recentKills.length >= 3;
+
+            // Radio chatter for kill confirmation
+            if (this.radioChatter) {
+                // Determine target type for callout
+                let killType = 'infantry';
+                if (target.type === 'vehicle') killType = 'vehicle';
+                else if (target.type === 'armor') killType = 'armor';
+                else if (target.type === 'structure') killType = 'structure';
+
+                this.radioChatter.onKill(killType, isMultiKill);
+
+                // Reset multi-kill tracking after callout
+                if (isMultiKill) {
+                    this.recentKills = [];
+                }
+            }
 
             // Add dramatic pause after kill for tactical feel
             if (this.aiGunner.enabled) {

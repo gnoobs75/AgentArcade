@@ -1,0 +1,12 @@
+{
+  "description": "GhostRider Meme Collection - Add your memes here!",
+  "memes": [
+    "/memes/freedom.png",
+    "/memes/freedom2.png"
+  ],
+  "instructions": [
+    "Add image files (png, jpg, gif, webp) to this folder",
+    "Update this manifest.json with the new filenames",
+    "Memes will be shown every 10 kills as a morale boost"
+  ]
+}

@@ -705,6 +705,11 @@ export class TargetManager {
                             this.game.sounds.play('hit_small');
                         }
 
+                        // Radio chatter for secondary explosion
+                        if (this.game.radioChatter) {
+                            this.game.radioChatter.onSecondaryExplosion();
+                        }
+
                         // Screen shake
                         if (this.game.addScreenShake) {
                             this.game.addScreenShake(3);

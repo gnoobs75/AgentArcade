@@ -21,6 +21,12 @@ class GhostRiderApp {
         this.mode = 'zen'; // 'live', 'demo', 'zen'
         this.isConnected = false;
 
+        // Meme viewer system
+        this.memes = [];
+        this.currentMemeIndex = 0;
+        this.lastMemeKillCount = 0;
+        this.memeKillInterval = 10; // Show meme every 10 kills
+
         this.init();
     }
 
@@ -32,6 +38,7 @@ class GhostRiderApp {
         this.setupControls();
         this.setupUI();
         this.setupGameUI();
+        this.setupMemeViewer();
 
         // Load saved layout positions
         this.loadSavedLayout();
@@ -307,6 +314,9 @@ class GhostRiderApp {
             this.addKillFeedEntry(data);
             this.updateKillBoard();
             this.updateFactionPanel();
+
+            // Check for meme trigger (every 10 kills)
+            this.checkMemeTrigger();
         });
 
         this.game.on('scoreUpdate', (score) => {
@@ -503,6 +513,10 @@ class GhostRiderApp {
                     this.game.triggerCelebration('achievement', event);
                 });
 
+                this.connector.onEvent('after_action_report', (event) => {
+                    this.displayAfterActionReport(event);
+                });
+
                 await this.connector.connect();
                 this.showNotification('ZEN MODE: AI GUNNER LIVE');
             } else {
@@ -609,6 +623,10 @@ class GhostRiderApp {
                 this.connector.onEvent('achievement', (event) => {
                     this.game.triggerCelebration('achievement', event);
                     this.gameUI.onCelebration({ type: 'achievement', data: event });
+                });
+
+                this.connector.onEvent('after_action_report', (event) => {
+                    this.displayAfterActionReport(event);
                 });
 
                 await this.connector.connect();
@@ -1039,6 +1057,335 @@ class GhostRiderApp {
         }
     }
 
+    // Display After Action Report popup on git push
+    displayAfterActionReport(event) {
+        const stats = event.stats;
+        if (!stats) return;
+
+        // Play dramatic sound
+        this.game.sounds.playClick();
+
+        // Flash screen briefly
+        this.game.triggerScreenFlash('#00ff88', 0.2, 200);
+
+        // Radio chatter announcement
+        if (this.game.radioChatter) {
+            setTimeout(() => {
+                this.game.radioChatter.queueCallout([
+                    { text: "Mission complete. Returning to base.", crew: 'pilot' },
+                    { text: "Good work out there, Spooky.", crew: 'command' },
+                    { text: "Uploading mission data now.", crew: 'fco' }
+                ], 'high');
+            }, 500);
+        }
+
+        // Create AAR popup
+        const popup = document.createElement('div');
+        popup.className = 'aar-popup';
+        popup.innerHTML = `
+            <div class="aar-header">
+                <div class="aar-title">&#128230; AFTER ACTION REPORT</div>
+                <div class="aar-subtitle">DEPLOYMENT: ${stats.project.toUpperCase()}</div>
+            </div>
+            <div class="aar-body">
+                <div class="aar-section">
+                    <div class="aar-section-title">MISSION SUMMARY</div>
+                    <div class="aar-stats-grid">
+                        <div class="aar-stat">
+                            <div class="aar-stat-value">${stats.tasks || 0}</div>
+                            <div class="aar-stat-label">OPERATIONS</div>
+                        </div>
+                        <div class="aar-stat">
+                            <div class="aar-stat-value">${stats.commits || 0}</div>
+                            <div class="aar-stat-label">COMMITS</div>
+                        </div>
+                        <div class="aar-stat">
+                            <div class="aar-stat-value">${stats.durationFormatted || '0s'}</div>
+                            <div class="aar-stat-label">DURATION</div>
+                        </div>
+                        <div class="aar-stat highlight">
+                            <div class="aar-stat-value">${this.formatNumber(stats.score || 0)}</div>
+                            <div class="aar-stat-label">POINTS</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="aar-section">
+                    <div class="aar-section-title">TOOL BREAKDOWN</div>
+                    <div class="aar-tool-grid">
+                        <div class="aar-tool-stat">
+                            <span class="aar-tool-icon">&#128196;</span>
+                            <span class="aar-tool-name">READ</span>
+                            <span class="aar-tool-count">${stats.reads || 0}</span>
+                        </div>
+                        <div class="aar-tool-stat">
+                            <span class="aar-tool-icon">&#9998;</span>
+                            <span class="aar-tool-name">EDIT</span>
+                            <span class="aar-tool-count">${stats.edits || 0}</span>
+                        </div>
+                        <div class="aar-tool-stat">
+                            <span class="aar-tool-icon">&#9997;</span>
+                            <span class="aar-tool-name">WRITE</span>
+                            <span class="aar-tool-count">${stats.writes || 0}</span>
+                        </div>
+                        <div class="aar-tool-stat">
+                            <span class="aar-tool-icon">&#128187;</span>
+                            <span class="aar-tool-name">BASH</span>
+                            <span class="aar-tool-count">${stats.bashes || 0}</span>
+                        </div>
+                    </div>
+                </div>
+                ${stats.errors > 0 ? `
+                <div class="aar-section warning">
+                    <div class="aar-section-title">&#9888; ERRORS ENCOUNTERED</div>
+                    <div class="aar-error-count">${stats.errors}</div>
+                </div>
+                ` : `
+                <div class="aar-section success">
+                    <div class="aar-section-title">&#9989; CLEAN DEPLOYMENT</div>
+                    <div class="aar-clean-message">No errors detected</div>
+                </div>
+                `}
+            </div>
+            <div class="aar-footer">
+                <div class="aar-stamp">DEPLOYED TO REMOTE</div>
+                <div class="aar-timestamp">${new Date().toLocaleTimeString()}</div>
+            </div>
+        `;
+
+        document.body.appendChild(popup);
+
+        // Animate in
+        requestAnimationFrame(() => {
+            popup.classList.add('visible');
+        });
+
+        // Auto-dismiss after 8 seconds
+        setTimeout(() => {
+            popup.classList.remove('visible');
+            setTimeout(() => popup.remove(), 500);
+        }, 8000);
+
+        // Click to dismiss
+        popup.addEventListener('click', () => {
+            popup.classList.remove('visible');
+            setTimeout(() => popup.remove(), 500);
+        });
+    }
+
+    // === MEME VIEWER SYSTEM ===
+
+    setupMemeViewer() {
+        // Get DOM elements
+        this.memePanel = document.getElementById('memePanel');
+        this.memeImage = document.getElementById('memeImage');
+        this.memeClose = document.getElementById('memeClose');
+
+        if (!this.memePanel) return;
+
+        // Close button handler
+        if (this.memeClose) {
+            this.memeClose.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.hideMeme();
+            });
+        }
+
+        // Make header draggable
+        const memeHeader = this.memePanel.querySelector('.meme-header');
+        if (memeHeader) {
+            this.makeMemeViewerDraggable(memeHeader);
+        }
+
+        // Load memes
+        this.loadMemes();
+    }
+
+    async loadMemes() {
+        // List of meme files - we'll try to load from the memes directory
+        // Since we can't dynamically scan directories in browser, we'll use a manifest approach
+        // or try common filenames
+        const memeFiles = [];
+
+        // Try to load a manifest first
+        try {
+            const response = await fetch('/memes/manifest.json');
+            if (response.ok) {
+                const manifest = await response.json();
+                this.memes = manifest.memes || manifest;
+                console.log(`🎭 Loaded ${this.memes.length} memes from manifest`);
+                return;
+            }
+        } catch (e) {
+            // No manifest, try common patterns
+        }
+
+        // Fallback: try common image extensions with numbered and named patterns
+        const extensions = ['png', 'jpg', 'jpeg', 'gif', 'webp'];
+        const commonNames = [
+            'freedom', 'freedom2', 'america', 'murica', 'eagle', 'guns',
+            'explosion', 'victory', 'win', 'rekt', 'gg', 'noob',
+            'meme1', 'meme2', 'meme3', 'meme4', 'meme5',
+            'meme6', 'meme7', 'meme8', 'meme9', 'meme10'
+        ];
+
+        // Try to detect available memes by testing image loads
+        const testPromises = [];
+
+        for (const name of commonNames) {
+            for (const ext of extensions) {
+                const path = `/memes/${name}.${ext}`;
+                testPromises.push(this.testMemeExists(path));
+            }
+        }
+
+        // Also try numbered patterns (1.png, 2.png, etc)
+        for (let i = 1; i <= 20; i++) {
+            for (const ext of extensions) {
+                const path = `/memes/${i}.${ext}`;
+                testPromises.push(this.testMemeExists(path));
+            }
+        }
+
+        const results = await Promise.all(testPromises);
+        this.memes = results.filter(path => path !== null);
+
+        if (this.memes.length > 0) {
+            console.log(`🎭 Found ${this.memes.length} memes:`, this.memes);
+        } else {
+            console.log('🎭 No memes found in /memes/ directory');
+        }
+    }
+
+    testMemeExists(path) {
+        return new Promise((resolve) => {
+            const img = new Image();
+            img.onload = () => resolve(path);
+            img.onerror = () => resolve(null);
+            img.src = path;
+        });
+    }
+
+    checkMemeTrigger() {
+        const kills = this.game.kills;
+
+        // Check if we've hit a 10-kill milestone
+        if (kills > 0 && kills % this.memeKillInterval === 0 && kills !== this.lastMemeKillCount) {
+            this.lastMemeKillCount = kills;
+            this.showRandomMeme();
+        }
+    }
+
+    showRandomMeme() {
+        if (this.memes.length === 0) {
+            console.log('🎭 No memes to show');
+            return;
+        }
+
+        // Pick a random meme (different from current if possible)
+        let newIndex = Math.floor(Math.random() * this.memes.length);
+        if (this.memes.length > 1 && newIndex === this.currentMemeIndex) {
+            newIndex = (newIndex + 1) % this.memes.length;
+        }
+        this.currentMemeIndex = newIndex;
+
+        const memePath = this.memes[this.currentMemeIndex];
+        this.showMeme(memePath);
+    }
+
+    showMeme(path) {
+        if (!this.memePanel || !this.memeImage) return;
+
+        // Set the image
+        this.memeImage.src = path;
+
+        // Play a sound effect
+        this.game.sounds.playClick();
+
+        // Show the panel with animation
+        this.memePanel.classList.remove('hiding');
+        this.memePanel.classList.add('visible');
+
+        // Radio chatter for morale boost
+        if (this.game.radioChatter) {
+            const phrases = [
+                { text: "Morale boost incoming!", crew: 'fco' },
+                { text: "Nice shooting, have a meme.", crew: 'sensor' },
+                { text: "Kill streak reward earned.", crew: 'command' },
+                { text: "Outstanding work, Spooky.", crew: 'ground' }
+            ];
+            const phrase = phrases[Math.floor(Math.random() * phrases.length)];
+            this.game.radioChatter.queueCallout([phrase], 'normal');
+        }
+
+        // Update kill counter in footer
+        const counter = this.memePanel.querySelector('.meme-counter');
+        if (counter) {
+            counter.textContent = `${this.game.kills} KILLS - MORALE BOOST!`;
+        }
+
+        // Auto-hide after 6 seconds
+        if (this._memeTimeout) {
+            clearTimeout(this._memeTimeout);
+        }
+        this._memeTimeout = setTimeout(() => {
+            this.hideMeme();
+        }, 6000);
+    }
+
+    hideMeme() {
+        if (!this.memePanel) return;
+
+        this.memePanel.classList.add('hiding');
+        setTimeout(() => {
+            this.memePanel.classList.remove('visible', 'hiding');
+        }, 300);
+
+        if (this._memeTimeout) {
+            clearTimeout(this._memeTimeout);
+            this._memeTimeout = null;
+        }
+    }
+
+    makeMemeViewerDraggable(handle) {
+        let isDragging = false;
+        let startX, startY, startLeft, startTop;
+
+        const panel = this.memePanel;
+
+        handle.addEventListener('mousedown', (e) => {
+            if (e.target.closest('.meme-close')) return;
+
+            isDragging = true;
+            startX = e.clientX;
+            startY = e.clientY;
+
+            const rect = panel.getBoundingClientRect();
+            startLeft = rect.left;
+            startTop = rect.top;
+
+            panel.classList.add('dragging');
+            e.preventDefault();
+        });
+
+        document.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+
+            panel.style.left = (startLeft + dx) + 'px';
+            panel.style.top = (startTop + dy) + 'px';
+            panel.style.right = 'auto';
+        });
+
+        document.addEventListener('mouseup', () => {
+            if (isDragging) {
+                isDragging = false;
+                panel.classList.remove('dragging');
+            }
+        });
+    }
+
     formatNumber(num) {
         if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
         if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
@@ -1290,6 +1637,7 @@ class GhostRiderApp {
             { selector: '.orbit-indicator', id: 'orbit-indicator' },
             { selector: '.location-display', id: 'location-display' },
             { selector: '.faction-panel', id: 'faction-panel' },
+            { selector: '.meme-panel', id: 'meme-panel' },
             { selector: '#gameCanvas', id: 'game-canvas' },
             { selector: '.hud-top', id: 'hud-top' },
             { selector: '.footer-controls', id: 'footer-controls' }
@@ -1435,6 +1783,7 @@ class GhostRiderApp {
                 'blueprint-panel': '.blueprint-panel',
                 'graveyard-panel': '.graveyard-panel',
                 'orbit-indicator': '.orbit-indicator',
+                'meme-panel': '.meme-panel',
                 'game-canvas': '#gameCanvas',
                 'hud-top': '.hud-top',
                 'footer-controls': '.footer-controls'

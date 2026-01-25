@@ -49,6 +49,9 @@ let stats = {
 // Aggregated token/cost metrics per session
 let sessionMetrics = new Map(); // sessionId -> { tokens, cost, duration, etc. }
 
+// After Action Report tracking per project/faction
+let factionStats = new Map(); // project -> { kills, tasks, errors, commits, ... }
+
 // Global aggregates across all sessions
 let globalMetrics = {
     totalInputTokens: 0,
@@ -120,12 +123,20 @@ const httpServer = http.createServer(async (req, res) => {
         let body = '';
         req.on('data', chunk => body += chunk);
         req.on('end', () => {
+            console.log(`📥 Received event: ${body.length} bytes`);
             try {
                 const event = JSON.parse(body);
-                broadcastEvent(event);
+                try {
+                    broadcastEvent(event);
+                } catch (broadcastErr) {
+                    console.error(`❌ Broadcast error: ${broadcastErr.message}`);
+                    console.error(broadcastErr.stack);
+                }
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 res.end(JSON.stringify({ success: true }));
             } catch (e) {
+                console.error(`❌ JSON parse error: ${e.message}`);
+                console.error(`❌ Body preview: ${body.substring(0, 300)}`);
                 res.writeHead(400);
                 res.end('Invalid JSON');
             }
@@ -376,6 +387,12 @@ function broadcastEvent(event) {
 
     // Track session metrics (tokens, cost, etc.)
     trackSessionMetrics(event);
+
+    // Track faction stats for After Action Reports
+    trackFactionStats(event);
+
+    // Check for git push to trigger AAR
+    checkForGitPush(event);
 
     // Enrich the event
     const enrichedEvent = {
@@ -757,11 +774,11 @@ function updateScoring(event) {
         scoringState.highScore = scoringState.totalScore;
     }
 
-    // Persist score
-    dataStore.saveScore(scoringState.totalScore, sessionId);
-
     // Track per-session score
     const sessionId = event.session?.id || event.task?.session;
+
+    // Persist score
+    dataStore.saveScore(scoringState.totalScore, sessionId);
     if (sessionId) {
         const current = scoringState.sessionScores.get(sessionId) || 0;
         scoringState.sessionScores.set(sessionId, current + points);
@@ -933,6 +950,95 @@ function broadcastToGames(message) {
             client.send(data);
         }
     });
+}
+
+// Track stats for a faction/project (for After Action Reports)
+function trackFactionStats(event) {
+    const project = event.session?.project || event.task?.project;
+    if (!project) return;
+
+    // Initialize if not exists
+    if (!factionStats.has(project)) {
+        factionStats.set(project, {
+            project,
+            startTime: Date.now(),
+            tasks: 0,
+            kills: 0,
+            errors: 0,
+            commits: 0,
+            reads: 0,
+            writes: 0,
+            edits: 0,
+            bashes: 0,
+            toolDistribution: {},
+            score: 0
+        });
+    }
+
+    const stats = factionStats.get(project);
+    const tool = event.tool || event.task?.tool || 'unknown';
+
+    // Count tasks
+    stats.tasks++;
+
+    // Track tool usage
+    stats.toolDistribution[tool] = (stats.toolDistribution[tool] || 0) + 1;
+
+    // Track specific operations
+    if (tool === 'Read') stats.reads++;
+    else if (tool === 'Write') stats.writes++;
+    else if (tool === 'Edit') stats.edits++;
+    else if (tool === 'Bash') {
+        stats.bashes++;
+        const cmd = event.tool_input?.command || '';
+        if (cmd.includes('git commit')) stats.commits++;
+    }
+
+    // Track errors
+    if (event.sessionMetrics?.errorCount > 0) {
+        stats.errors += event.sessionMetrics.errorCount;
+    }
+
+    // Track score contribution
+    const basePoints = TOOL_POINTS[tool] || 10;
+    stats.score += basePoints * scoringState.comboMultiplier;
+}
+
+// Trigger After Action Report on git push
+function checkForGitPush(event) {
+    const tool = event.tool || event.task?.tool;
+    if (tool !== 'Bash') return;
+
+    const cmd = event.tool_input?.command || '';
+    if (!cmd.includes('git push')) return;
+
+    const project = event.session?.project || event.task?.project;
+    if (!project || !factionStats.has(project)) return;
+
+    const stats = factionStats.get(project);
+    const duration = Date.now() - stats.startTime;
+
+    // Create AAR event
+    const aarEvent = {
+        type: 'after_action_report',
+        project,
+        stats: {
+            ...stats,
+            duration,
+            durationFormatted: formatDuration(duration),
+            timestamp: Date.now()
+        }
+    };
+
+    console.log(`📋 After Action Report for ${project}:`);
+    console.log(`   Tasks: ${stats.tasks} | Commits: ${stats.commits} | Score: ${stats.score}`);
+    console.log(`   Reads: ${stats.reads} | Writes: ${stats.writes} | Edits: ${stats.edits}`);
+
+    // Broadcast AAR to games
+    broadcastToGames(aarEvent);
+
+    // Reset faction stats for next deployment
+    factionStats.delete(project);
 }
 
 // Format duration in human-readable form
