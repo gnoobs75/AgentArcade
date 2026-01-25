@@ -19,7 +19,7 @@ export class WeaponSystem {
                 projectileSpeed: 18,    // Fast tracers
                 spread: 0.015,          // Tighter spread for concentrated fire
                 tracerInterval: 1,      // Every round is a tracer
-                size: 2,
+                size: 3,                // Bigger tracers for visibility
                 impactSound: 'hit_small',
                 fireSound: 'gatling',
                 crosshair: 'gatling',
@@ -101,6 +101,10 @@ export class WeaponSystem {
 
     selectWeapon(index) {
         if (index >= 0 && index < this.weapons.length) {
+            // Stop gatling sound when switching away from it
+            if (this.currentIndex === 0 && index !== 0) {
+                this.stopGatling();
+            }
             this.currentIndex = index;
             // Reset gatling spinup when switching
             this.gatlingSpinup = 0;
@@ -317,10 +321,10 @@ export class WeaponSystem {
 
     // Stop gatling firing
     stopGatling() {
-        if (this.gatlingFiring) {
-            this.gatlingFiring = false;
-            this.game.sounds.stopGatlingBrrrt();
-        }
+        this.gatlingFiring = false;
+        this.burstIntensity = 0;
+        // Always call stop on sound system to ensure cleanup
+        this.game.sounds.stopGatlingBrrrt();
     }
 
     recordHit() {

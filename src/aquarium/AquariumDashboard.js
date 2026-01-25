@@ -8,6 +8,7 @@ class AquariumSoundManager {
         this.audioContext = null;
         this.enabled = true;
         this.masterVolume = 0.15;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -21,8 +22,21 @@ class AquariumSoundManager {
         return this.enabled;
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            return ['splash', 'error', 'treasure'].includes(soundType);
+        }
+        return true;
+    }
+
     play(type) {
         if (!this.enabled) return;
+        if (!this.shouldPlay(type)) return;
         this.init();
 
         const now = this.audioContext.currentTime;
@@ -61,6 +75,39 @@ class AquariumSoundManager {
                 gain.gain.setValueAtTime(this.masterVolume * 0.2, now);
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
                 noise.start(now);
+                break;
+            }
+
+            case 'error': {
+                // Murky warning sound
+                const osc = this.audioContext.createOscillator();
+                const gain = this.audioContext.createGain();
+                osc.connect(gain);
+                gain.connect(this.audioContext.destination);
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.setValueAtTime(100, now + 0.2);
+                osc.type = 'sawtooth';
+                gain.gain.setValueAtTime(this.masterVolume * 0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+                break;
+            }
+
+            case 'treasure': {
+                // Magical chime
+                [800, 1000, 1200, 1500].forEach((freq, i) => {
+                    const osc = this.audioContext.createOscillator();
+                    const gain = this.audioContext.createGain();
+                    osc.connect(gain);
+                    gain.connect(this.audioContext.destination);
+                    osc.frequency.setValueAtTime(freq, now + i * 0.1);
+                    osc.type = 'sine';
+                    gain.gain.setValueAtTime(this.masterVolume * 0.25, now + i * 0.1);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.2);
+                    osc.start(now + i * 0.1);
+                    osc.stop(now + i * 0.1 + 0.2);
+                });
                 break;
             }
         }
@@ -105,6 +152,10 @@ export class AquariumDashboard extends BaseGame {
         // Stats
         this.fishSpawned = 0;
         this.bubblesPopped = 0;
+
+        // Error tracking
+        this.lastErrorCount = 0;
+        this.waterMurkiness = 0;
 
         // Tool to fish type mapping
         this.toolToFish = {
@@ -202,6 +253,14 @@ export class AquariumDashboard extends BaseGame {
 
     queueTask(task) {
         super.queueTask(task);
+
+        // Error detection
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+        }
+        this.lastErrorCount = currentErrors;
+
         this.spawnFish(task.tool);
 
         // Spawn bubbles
@@ -212,6 +271,36 @@ export class AquariumDashboard extends BaseGame {
         // Open treasure chest briefly
         this.chest.open = true;
         this.chest.openTimer = 2000;
+        this.sounds.play('treasure');
+    }
+
+    onNewError(count) {
+        this.waterMurkiness = Math.min(0.5, this.waterMurkiness + 0.1 * count);
+        this.sounds.play('error');
+        this.triggerScreenFlash('#ff0000', 0.2);
+
+        // Spawn "error" fish (red piranhas)
+        for (let i = 0; i < count; i++) {
+            this.spawnErrorFish();
+        }
+    }
+
+    spawnErrorFish() {
+        const fromLeft = Math.random() < 0.5;
+        const fish = {
+            x: fromLeft ? -30 : this.canvas.width + 30,
+            y: 50 + Math.random() * (this.canvas.height - 150),
+            vx: (fromLeft ? 1 : -1) * (2 + Math.random()),
+            vy: 0,
+            size: 20,
+            color: '#ff0000',
+            pattern: 'solid',
+            tool: 'ERROR',
+            tailPhase: Math.random() * Math.PI * 2,
+            targetY: null,
+            isError: true
+        };
+        this.fish.push(fish);
     }
 
     update(deltaTime) {
@@ -279,6 +368,9 @@ export class AquariumDashboard extends BaseGame {
                 this.chest.open = false;
             }
         }
+
+        // Water clears over time
+        this.waterMurkiness = Math.max(0, this.waterMurkiness - deltaTime * 0.0001);
 
         super.update(deltaTime);
     }
@@ -516,6 +608,12 @@ export class AquariumDashboard extends BaseGame {
 
     renderGlassEffect() {
         const ctx = this.ctx;
+
+        // Water murkiness overlay (from errors)
+        if (this.waterMurkiness > 0) {
+            ctx.fillStyle = `rgba(100, 50, 0, ${this.waterMurkiness})`;
+            ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+        }
 
         // Top reflection
         const reflectGrad = ctx.createLinearGradient(0, 0, 0, 50);

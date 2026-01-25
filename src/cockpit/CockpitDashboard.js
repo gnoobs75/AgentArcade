@@ -8,6 +8,7 @@ class CockpitSoundManager {
         this.audioContext = null;
         this.enabled = true;
         this.masterVolume = 0.2;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -21,8 +22,21 @@ class CockpitSoundManager {
         return this.enabled;
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            return ['alert', 'warp', 'error'].includes(soundType);
+        }
+        return true;
+    }
+
     play(type) {
         if (!this.enabled) return;
+        if (!this.shouldPlay(type)) return;
         this.init();
 
         const now = this.audioContext.currentTime;
@@ -59,6 +73,27 @@ class CockpitSoundManager {
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
                 osc.start(now);
                 osc.stop(now + 0.5);
+                break;
+
+            case 'error':
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.setValueAtTime(200, now + 0.15);
+                osc.frequency.setValueAtTime(150, now + 0.3);
+                osc.type = 'sawtooth';
+                gain.gain.setValueAtTime(this.masterVolume * 0.4, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+                break;
+
+            case 'shields':
+                osc.frequency.setValueAtTime(300, now);
+                osc.frequency.exponentialRampToValueAtTime(600, now + 0.2);
+                osc.type = 'sine';
+                gain.gain.setValueAtTime(this.masterVolume * 0.25, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
                 break;
         }
     }
@@ -99,6 +134,10 @@ export class CockpitDashboard extends BaseGame {
         // Animation
         this.hudFlicker = 0;
         this.scanAngle = 0;
+
+        // Error tracking
+        this.lastErrorCount = 0;
+        this.errorAlerts = [];
     }
 
     generateStars() {
@@ -115,6 +154,13 @@ export class CockpitDashboard extends BaseGame {
     queueTask(task) {
         super.queueTask(task);
         this.totalOperations++;
+
+        // Error detection
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+        }
+        this.lastErrorCount = currentErrors;
 
         // Add to recent tools
         this.recentTools.unshift({
@@ -147,6 +193,22 @@ export class CockpitDashboard extends BaseGame {
         }
 
         this.sounds.play('beep');
+    }
+
+    onNewError(count) {
+        // Reduce shields on error
+        this.systems.shields.target = Math.max(20, this.systems.shields.target - 10 * count);
+        this.sounds.play('error');
+        this.triggerScreenFlash('#ff0000', 0.3);
+
+        // Add error alert
+        this.errorAlerts.push({
+            time: Date.now(),
+            message: `SYSTEM ALERT: ${count} error${count > 1 ? 's' : ''} detected!`
+        });
+
+        // Play shield sound
+        this.sounds.play('shields');
     }
 
     update(deltaTime) {

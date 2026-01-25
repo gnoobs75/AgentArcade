@@ -3,7 +3,10 @@
 
 import { TetrisGame } from './TetrisGame.js';
 import { GameConnector } from '../shared/GameConnector.js';
+import { DemoMode } from '../shared/DemoMode.js';
+import { GameUI } from '../shared/GameUI.js';
 import { HelpSystem } from '../shared/HelpSystem.js';
+import { LayoutManager } from '../shared/LayoutManager.js';
 
 class CodeBlocksApp {
     constructor() {
@@ -11,9 +14,12 @@ class CodeBlocksApp {
         this.ctx = this.canvas.getContext('2d');
         this.game = null;
         this.connector = null;
+        this.demoMode = null;
+        this.gameUI = null;
         this.helpSystem = null;
         this.animationId = null;
         this.lastTime = 0;
+        this.isLiveMode = false;
 
         this.init();
     }
@@ -23,10 +29,33 @@ class CodeBlocksApp {
         this.setupHelp();
         this.setupControls();
         this.setupUI();
+        this.setupGameUI();
+        this.setupLayoutManager();
         await this.tryConnect();
         this.game.start();
         this.gameLoop();
         this.updateStatus();
+    }
+
+    setupLayoutManager() {
+        // Layout manager - Z key to edit panel positions
+        this.layoutManager = new LayoutManager('tetris-layout', {
+            selectors: [
+                '#stats',
+                '#controls',
+                '#connectionStatus',
+                '.game-notification'
+            ],
+            onEditModeChange: (isEditing) => {
+                if (isEditing) {
+                    this.game.pause();
+                    this.showNotification('Layout Edit Mode - Drag panels, Z to save');
+                } else {
+                    this.game.resume();
+                    this.showNotification('Layout saved!');
+                }
+            }
+        });
     }
 
     setupHelp() {
@@ -109,6 +138,45 @@ class CodeBlocksApp {
                 soundBtn.textContent = enabled ? '🔊' : '🔇';
             });
         }
+
+        const connectBtn = document.getElementById('connectBtn');
+        if (connectBtn) {
+            connectBtn.addEventListener('click', () => this.tryConnect());
+        }
+
+        const demoBtn = document.getElementById('demoBtn');
+        if (demoBtn) {
+            demoBtn.addEventListener('click', () => {
+                if (this.demoMode && this.demoMode.isRunning) {
+                    return;
+                }
+                this.startDemoMode();
+            });
+        }
+
+        const metricsBtn = document.getElementById('metricsBtn');
+        if (metricsBtn) {
+            metricsBtn.addEventListener('click', () => {
+                if (this.gameUI) {
+                    this.gameUI.toggleMetrics();
+                }
+            });
+        }
+    }
+
+    setupGameUI() {
+        // Initialize GameUI for telemetry display and repository tracking
+        this.gameUI = new GameUI(this.game, {
+            showRepositories: true,
+            showTokenDashboard: true,
+            showTimeline: true,
+            showGamification: true,
+            theme: 'default'
+        });
+
+        // Connect GameUI to game events
+        // The game already extends BaseGame which has event emitter functionality
+        // GameUI listens to 'taskQueued', 'companyRegistered', 'celebration', 'newError'
     }
 
     async tryConnect() {
@@ -121,38 +189,99 @@ class CodeBlocksApp {
                 this.connector = new GameConnector(this.game);
 
                 this.connector.onEvent('connected', () => {
+                    this.isLiveMode = true;
                     if (statusEl) statusEl.innerHTML = '<span class="status-dot connected"></span> LIVE';
-                    this.showNotification('Connected!');
+                    this.showNotification('Connected to live session!');
+
+                    // Stop demo mode if it was running
+                    if (this.demoMode && this.demoMode.isRunning) {
+                        this.demoMode.stop();
+                        this.demoMode = null;
+                    }
                 });
 
                 this.connector.onEvent('disconnected', () => {
+                    this.isLiveMode = false;
                     if (statusEl) statusEl.innerHTML = '<span class="status-dot disconnected"></span> OFFLINE';
+                    this.showNotification('Disconnected - switching to demo mode');
+
+                    // Start demo mode when disconnected
+                    this.startDemoMode();
+                });
+
+                this.connector.onEvent('tool', ({ task, event }) => {
+                    // Update GameUI with session metrics if available
+                    if (event.sessionMetrics && this.gameUI) {
+                        this.gameUI.updateSessionMetrics(event.sessionMetrics, event.globalMetrics);
+                    }
+
+                    // Log the event for timeline
+                    if (this.gameUI) {
+                        this.gameUI.logEvent(task, 'incoming');
+                    }
+                });
+
+                this.connector.onEvent('achievement', (event) => {
+                    this.showNotification(`Achievement: ${event.title || 'New achievement!'}`, 'achievement');
+                    if (this.gameUI) {
+                        this.gameUI.onCelebration({ type: 'achievement', data: event });
+                    }
+                });
+
+                this.connector.onEvent('scoring', (event) => {
+                    // Scoring updates are handled by connector updating game.score
+                    if (event.scoring && event.scoring.comboMultiplier > 1) {
+                        this.showNotification(`Combo x${event.scoring.comboMultiplier}!`);
+                    }
+                });
+
+                this.connector.onEvent('git', (event) => {
+                    // Git events trigger shields in the game
+                    this.showNotification(`Git: ${event.gitType || 'operation'}`);
                 });
 
                 await this.connector.connect();
+
+                // Fetch initial game state
+                const state = await this.connector.fetchGameState();
+                if (state && this.gameUI) {
+                    this.gameUI.updateSessionMetrics(null, state.metrics?.global);
+                }
             } else {
                 if (statusEl) statusEl.innerHTML = '<span class="status-dot disconnected"></span> DEMO';
                 this.startDemoMode();
             }
         } catch (e) {
+            console.warn('Connection failed, starting demo mode:', e);
             if (statusEl) statusEl.innerHTML = '<span class="status-dot disconnected"></span> DEMO';
             this.startDemoMode();
         }
     }
 
     startDemoMode() {
-        setInterval(() => {
-            if (!this.game.isRunning || this.game.isPaused) return;
+        if (this.demoMode && this.demoMode.isRunning) {
+            return; // Already running
+        }
 
-            const tools = ['Read', 'Write', 'Edit', 'Grep', 'Glob', 'Bash', 'Task'];
-            const tool = tools[Math.floor(Math.random() * tools.length)];
+        // Initialize DemoMode with game-specific options
+        this.demoMode = new DemoMode(this.game, {
+            waveEnabled: false, // Continuous spawning for Tetris
+            projectCount: 4,
+            gitCommandFrequency: 0.15,
+            errorFrequency: 0.03,
+            baseSpawnDelay: 3000, // Slower for Tetris pacing
+            minSpawnDelay: 1500
+        });
 
-            this.game.queueTask({
-                id: Date.now(),
-                tool: tool,
-                project: 'Demo'
+        this.demoMode.start();
+        this.showNotification('Demo mode active');
+
+        // Register demo projects with GameUI
+        if (this.gameUI) {
+            this.demoMode.demoProjects.forEach(project => {
+                this.gameUI.addRepository({ name: project.name, color: project.color });
             });
-        }, 3000 + Math.random() * 4000);
+        }
     }
 
     gameLoop() {
@@ -175,10 +304,24 @@ class CodeBlocksApp {
             if (scoreEl) scoreEl.textContent = `SCORE: ${this.game.formatNumber(this.game.score)}`;
             if (levelEl) levelEl.textContent = `LEVEL: ${this.game.level}`;
             if (linesEl) linesEl.textContent = `LINES: ${this.game.linesCleared}`;
+
+            // Update mode indicator
+            const statusEl = document.getElementById('connectionStatus');
+            if (statusEl && this.demoMode && this.demoMode.isRunning && !this.isLiveMode) {
+                const stats = this.demoMode.getStats();
+                // Could show demo stats here if desired
+            }
         }, 100);
     }
 
-    showNotification(message) {
+    showNotification(message, type = 'info') {
+        // Use GameUI notification if available
+        if (this.gameUI) {
+            this.gameUI.showNotification(message, type);
+            return;
+        }
+
+        // Fallback to simple notification
         const notification = document.createElement('div');
         notification.className = 'game-notification';
         notification.textContent = message;
@@ -188,6 +331,21 @@ class CodeBlocksApp {
             notification.classList.add('fade-out');
             setTimeout(() => notification.remove(), 300);
         }, 1500);
+    }
+
+    destroy() {
+        if (this.animationId) {
+            cancelAnimationFrame(this.animationId);
+        }
+        if (this.connector) {
+            this.connector.disconnect();
+        }
+        if (this.demoMode) {
+            this.demoMode.stop();
+        }
+        if (this.gameUI) {
+            this.gameUI.destroy();
+        }
     }
 }
 

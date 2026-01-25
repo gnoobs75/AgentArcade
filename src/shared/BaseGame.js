@@ -23,7 +23,7 @@ export class BaseGame {
         // Event callbacks
         this.callbacks = {};
 
-        // Metrics tracking
+        // Metrics tracking - enhanced with errors, files, languages
         this.metrics = {
             totalTasks: 0,
             tasksCompleted: 0,
@@ -31,8 +31,17 @@ export class BaseGame {
             toolCounts: {},
             languageStats: {},
             sessionDuration: 0,
-            tokens: { input: 0, output: 0, cache: 0, total: 0 },
-            cost: 0
+            tokens: { input: 0, output: 0, cache: 0, total: 0, thinking: 0 },
+            cost: 0,
+            // Enhanced telemetry
+            errorCount: 0,
+            recentErrors: [],
+            topFiles: [],
+            cacheEfficiency: 0,
+            avgLatency: 0,
+            combo: 0,
+            comboMultiplier: 1,
+            streak: 0
         };
 
         // Animation state
@@ -49,6 +58,12 @@ export class BaseGame {
         // Screen effects
         this.screenFlash = null;
         this.screenShake = 0;
+
+        // Sound mode: 'full' | 'minimal' | 'mute'
+        this.soundMode = 'full';
+
+        // HUD visibility
+        this.showHUD = false;
 
         // Colors for different tools
         this.toolColors = {
@@ -80,6 +95,30 @@ export class BaseGame {
             'AskUserQuestion': '❓'
         };
 
+        // Language colors for visual differentiation
+        this.languageColors = {
+            'javascript': '#f7df1e',
+            'typescript': '#3178c6',
+            'python': '#3572A5',
+            'java': '#b07219',
+            'go': '#00ADD8',
+            'rust': '#dea584',
+            'c': '#555555',
+            'cpp': '#f34b7d',
+            'csharp': '#178600',
+            'ruby': '#701516',
+            'php': '#4F5D95',
+            'swift': '#ffac45',
+            'kotlin': '#A97BFF',
+            'html': '#e34c26',
+            'css': '#563d7c',
+            'json': '#292929',
+            'yaml': '#cb171e',
+            'markdown': '#083fa1',
+            'shell': '#89e051',
+            'sql': '#e38c00'
+        };
+
         // Configuration
         this.config = {
             showParticles: true,
@@ -87,6 +126,57 @@ export class BaseGame {
             soundEnabled: true,
             ...options
         };
+    }
+
+    // Sound mode cycling: full -> minimal -> mute -> full
+    cycleSoundMode() {
+        const modes = ['full', 'minimal', 'mute'];
+        const currentIndex = modes.indexOf(this.soundMode);
+        this.soundMode = modes[(currentIndex + 1) % modes.length];
+        this.emit('soundModeChanged', this.soundMode);
+        return this.soundMode;
+    }
+
+    getSoundMode() {
+        return this.soundMode;
+    }
+
+    // Check if a sound type should play based on mode
+    shouldPlaySound(soundType = 'event') {
+        if (this.soundMode === 'mute') return false;
+        if (this.soundMode === 'minimal') {
+            // In minimal mode, only play important sounds
+            const importantSounds = ['levelUp', 'gameOver', 'achievement', 'error', 'combo', 'boss'];
+            return importantSounds.includes(soundType);
+        }
+        return true; // full mode plays everything
+    }
+
+    // Toggle HUD visibility
+    toggleHUD() {
+        this.showHUD = !this.showHUD;
+        this.emit('hudToggled', this.showHUD);
+        return this.showHUD;
+    }
+
+    // Get language color
+    getLanguageColor(lang) {
+        const normalized = (lang || '').toLowerCase();
+        return this.languageColors[normalized] || '#888888';
+    }
+
+    // Get dominant language from stats
+    getDominantLanguage() {
+        const stats = this.metrics.languageStats;
+        let maxLang = null;
+        let maxCount = 0;
+        for (const [lang, count] of Object.entries(stats)) {
+            if (count > maxCount) {
+                maxCount = count;
+                maxLang = lang;
+            }
+        }
+        return maxLang;
     }
 
     // Event emitter methods
@@ -187,7 +277,7 @@ export class BaseGame {
         return tasks;
     }
 
-    // Update metrics from event
+    // Update metrics from event - enhanced with full telemetry
     updateMetrics(event) {
         if (event.sessionMetrics) {
             const m = event.sessionMetrics;
@@ -195,10 +285,41 @@ export class BaseGame {
             this.metrics.tokens.output = m.totalOutputTokens || 0;
             this.metrics.tokens.cache = m.totalCacheReadTokens || 0;
             this.metrics.tokens.total = m.totalTokens || 0;
+            this.metrics.tokens.thinking = m.thinkingTokens || 0;
             this.metrics.cost = m.estimatedCostUsd || 0;
 
+            // Language stats
             if (m.languageStats) {
                 this.metrics.languageStats = { ...m.languageStats };
+            }
+
+            // Error tracking
+            if (m.errorCount !== undefined) {
+                const prevErrors = this.metrics.errorCount;
+                this.metrics.errorCount = m.errorCount;
+                // Trigger error effect if new errors
+                if (m.errorCount > prevErrors) {
+                    this.onNewError(m.errorCount - prevErrors);
+                }
+            }
+            if (m.errors) {
+                this.metrics.recentErrors = m.errors.slice(0, 5);
+            }
+
+            // File activity
+            if (m.topFiles) {
+                this.metrics.topFiles = m.topFiles.slice(0, 10);
+            }
+
+            // Performance metrics
+            if (m.avgLatencyMs) {
+                this.metrics.avgLatency = m.avgLatencyMs;
+            }
+
+            // Cache efficiency calculation
+            if (this.metrics.tokens.input > 0) {
+                this.metrics.cacheEfficiency =
+                    (this.metrics.tokens.cache / this.metrics.tokens.input * 100).toFixed(1);
             }
         }
 
@@ -208,7 +329,44 @@ export class BaseGame {
             this.metrics.tokens.output = g.totalOutputTokens || this.metrics.tokens.output;
             this.metrics.tokens.total = g.totalTokens || this.metrics.tokens.total;
             this.metrics.cost = g.totalCostUsd || this.metrics.cost;
+
+            if (g.languageStats) {
+                this.metrics.languageStats = { ...g.languageStats };
+            }
+            if (g.recentErrors) {
+                this.metrics.recentErrors = g.recentErrors.slice(0, 5);
+            }
+            if (g.topFiles) {
+                this.metrics.topFiles = g.topFiles.slice(0, 10);
+            }
         }
+
+        // Scoring/combo data
+        if (event.scoring) {
+            this.metrics.combo = event.scoring.currentCombo || 0;
+            this.metrics.comboMultiplier = event.scoring.comboMultiplier || 1;
+            this.metrics.streak = event.scoring.streak || 0;
+        }
+    }
+
+    // Called when new errors are detected - override in subclasses for custom effects
+    onNewError(count) {
+        this.triggerScreenFlash('#ff0000', 0.2, 200);
+        this.emit('newError', count);
+    }
+
+    // Check if current state has errors
+    hasErrors() {
+        return this.metrics.errorCount > 0;
+    }
+
+    // Get error severity level: 'none', 'low', 'medium', 'high'
+    getErrorSeverity() {
+        const errors = this.metrics.errorCount;
+        if (errors === 0) return 'none';
+        if (errors < 3) return 'low';
+        if (errors < 10) return 'medium';
+        return 'high';
     }
 
     // Particle system
@@ -428,7 +586,245 @@ export class BaseGame {
             sessions: this.sessions.size,
             companies: this.companies.size,
             tokens: this.metrics.tokens,
-            cost: this.metrics.cost
+            cost: this.metrics.cost,
+            errorCount: this.metrics.errorCount,
+            cacheEfficiency: this.metrics.cacheEfficiency,
+            combo: this.metrics.combo,
+            comboMultiplier: this.metrics.comboMultiplier
         };
+    }
+
+    // Render telemetry HUD overlay - call this in game's render() if showHUD is true
+    renderTelemetryHUD(position = 'top-right') {
+        if (!this.showHUD) return;
+
+        const ctx = this.ctx;
+        const padding = 10;
+        const lineHeight = 16;
+        const hudWidth = 180;
+
+        // Determine position
+        let x, y;
+        switch (position) {
+            case 'top-left':
+                x = padding;
+                y = padding;
+                break;
+            case 'bottom-left':
+                x = padding;
+                y = this.height - padding - 200;
+                break;
+            case 'bottom-right':
+                x = this.width - hudWidth - padding;
+                y = this.height - padding - 200;
+                break;
+            default: // top-right
+                x = this.width - hudWidth - padding;
+                y = padding;
+        }
+
+        ctx.save();
+
+        // Background panel
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+        ctx.strokeStyle = '#00ffff';
+        ctx.lineWidth = 2;
+        this.drawRoundedRect(x, y, hudWidth, 190, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        // Title
+        ctx.fillStyle = '#00ffff';
+        ctx.font = '10px "Press Start 2P", monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText('TELEMETRY', x + 10, y + 18);
+
+        // Metrics
+        ctx.font = '9px "JetBrains Mono", monospace';
+        let lineY = y + 38;
+
+        // Tokens
+        ctx.fillStyle = '#4488ff';
+        ctx.fillText(`IN: ${this.formatNumber(this.metrics.tokens.input)}`, x + 10, lineY);
+        ctx.fillStyle = '#ff8844';
+        ctx.fillText(`OUT: ${this.formatNumber(this.metrics.tokens.output)}`, x + 95, lineY);
+        lineY += lineHeight;
+
+        ctx.fillStyle = '#44ff88';
+        ctx.fillText(`CACHE: ${this.formatNumber(this.metrics.tokens.cache)}`, x + 10, lineY);
+        ctx.fillStyle = '#888';
+        ctx.fillText(`${this.metrics.cacheEfficiency}%`, x + 120, lineY);
+        lineY += lineHeight;
+
+        // Cost
+        ctx.fillStyle = '#ffcc00';
+        ctx.fillText(`COST: ${this.formatCost(this.metrics.cost)}`, x + 10, lineY);
+        lineY += lineHeight + 5;
+
+        // Errors
+        const errorColor = this.metrics.errorCount > 0 ? '#ff4444' : '#44ff44';
+        ctx.fillStyle = errorColor;
+        ctx.fillText(`ERRORS: ${this.metrics.errorCount}`, x + 10, lineY);
+        lineY += lineHeight;
+
+        // Combo
+        if (this.metrics.combo > 0) {
+            ctx.fillStyle = '#ff44ff';
+            ctx.fillText(`COMBO: ${this.metrics.combo}x`, x + 10, lineY);
+            ctx.fillStyle = '#ffaa00';
+            ctx.fillText(`(${this.metrics.comboMultiplier}x)`, x + 100, lineY);
+        }
+        lineY += lineHeight + 5;
+
+        // Language stats (top 3)
+        ctx.fillStyle = '#888';
+        ctx.fillText('LANGUAGES:', x + 10, lineY);
+        lineY += lineHeight;
+
+        const langs = Object.entries(this.metrics.languageStats)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 3);
+
+        langs.forEach(([lang, count]) => {
+            ctx.fillStyle = this.getLanguageColor(lang);
+            ctx.fillText(`${lang}: ${count}`, x + 15, lineY);
+            lineY += lineHeight - 2;
+        });
+
+        // File activity indicator
+        if (this.metrics.topFiles.length > 0) {
+            lineY += 5;
+            ctx.fillStyle = '#888';
+            ctx.fillText(`FILES: ${this.metrics.topFiles.length} active`, x + 10, lineY);
+        }
+
+        ctx.restore();
+    }
+
+    // Render mini telemetry bar (less intrusive than full HUD)
+    renderTelemetryBar() {
+        const ctx = this.ctx;
+        const barHeight = 24;
+        const y = this.height - barHeight;
+
+        ctx.save();
+
+        // Background
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+        ctx.fillRect(0, y, this.width, barHeight);
+
+        // Divider line
+        ctx.strokeStyle = '#333';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(this.width, y);
+        ctx.stroke();
+
+        ctx.font = '10px "JetBrains Mono", monospace';
+        ctx.textAlign = 'left';
+
+        let x = 10;
+
+        // Tokens
+        ctx.fillStyle = '#4488ff';
+        ctx.fillText(`IN:${this.formatNumber(this.metrics.tokens.input)}`, x, y + 16);
+        x += 75;
+
+        ctx.fillStyle = '#ff8844';
+        ctx.fillText(`OUT:${this.formatNumber(this.metrics.tokens.output)}`, x, y + 16);
+        x += 80;
+
+        // Cost
+        ctx.fillStyle = '#ffcc00';
+        ctx.fillText(`$${this.metrics.cost.toFixed(3)}`, x, y + 16);
+        x += 70;
+
+        // Errors
+        if (this.metrics.errorCount > 0) {
+            ctx.fillStyle = '#ff4444';
+            ctx.fillText(`ERR:${this.metrics.errorCount}`, x, y + 16);
+            x += 60;
+        }
+
+        // Combo
+        if (this.metrics.combo > 1) {
+            ctx.fillStyle = '#ff44ff';
+            ctx.fillText(`${this.metrics.combo}x COMBO`, x, y + 16);
+            x += 80;
+        }
+
+        // Dominant language
+        const dominantLang = this.getDominantLanguage();
+        if (dominantLang) {
+            ctx.fillStyle = this.getLanguageColor(dominantLang);
+            ctx.textAlign = 'right';
+            ctx.fillText(dominantLang.toUpperCase(), this.width - 10, y + 16);
+        }
+
+        ctx.restore();
+    }
+
+    // Celebration effects for achievements/combos
+    triggerCelebration(type, data) {
+        const colors = {
+            'achievement': ['#ffd700', '#ffaa00', '#ff8800'],
+            'challenge': ['#00ffff', '#00ddff', '#00bbff'],
+            'combo': ['#ff00ff', '#ff66ff', '#ff88ff'],
+            'error': ['#ff0000', '#ff4444', '#ff6666']
+        };
+
+        const celebrationColors = colors[type] || colors.achievement;
+
+        // Create firework bursts
+        const burstCount = type === 'achievement' ? 5 : 3;
+        for (let b = 0; b < burstCount; b++) {
+            setTimeout(() => {
+                const bx = 100 + Math.random() * (this.width - 200);
+                const by = 100 + Math.random() * 200;
+                this.spawnParticles(bx, by, celebrationColors[b % celebrationColors.length], 25, {
+                    speed: 5,
+                    size: 3,
+                    life: 1.5,
+                    gravity: 0.15
+                });
+            }, b * 150);
+        }
+
+        // Screen flash
+        this.triggerScreenFlash(celebrationColors[0], 0.3, 400);
+
+        // Floating text
+        const textMap = {
+            'achievement': `🏆 ${data?.name || 'Achievement!'}`,
+            'challenge': `🎯 ${data?.name || 'Challenge Complete!'}`,
+            'combo': `🔥 ${data}x COMBO!`,
+            'error': `⚠️ Error Detected!`
+        };
+
+        this.addFloatingText(
+            this.width / 2,
+            this.height / 3,
+            textMap[type] || 'Celebration!',
+            celebrationColors[0],
+            { size: 20, duration: 2000, rise: 50 }
+        );
+
+        this.emit('celebration', { type, data });
+    }
+
+    // Error visual effect - pulsing red border
+    renderErrorOverlay() {
+        if (this.metrics.errorCount === 0) return;
+
+        const ctx = this.ctx;
+        const intensity = Math.min(this.metrics.errorCount / 10, 1);
+        const pulse = Math.sin(Date.now() / 200) * 0.3 + 0.7;
+
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 0, 0, ${intensity * pulse * 0.5})`;
+        ctx.lineWidth = 4 + intensity * 4;
+        ctx.strokeRect(2, 2, this.width - 4, this.height - 4);
+        ctx.restore();
     }
 }

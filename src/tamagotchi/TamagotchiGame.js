@@ -1,6 +1,9 @@
 // TamagotchiGame - Virtual pet system for Agent Arcade
 // Pet health is driven by agent activity
 
+import { HybridAudioSystem } from '../shared/HybridAudioSystem.js';
+import { VisualEffectsManager } from '../shared/VisualEffectsManager.js';
+
 export class TamagotchiGame {
     constructor(canvas, ctx) {
         this.canvas = canvas;
@@ -20,8 +23,38 @@ export class TamagotchiGame {
         // Event callbacks
         this.callbacks = {};
 
+        // Initialize sound system with retro chiptune theme
+        this.sounds = new HybridAudioSystem({
+            theme: 'retro',
+            volume: 0.6,
+            reverb: 0.2,
+            enableSpeech: false
+        });
+
+        // Initialize visual effects with cute theme
+        this.vfx = new VisualEffectsManager(ctx, canvas, {
+            theme: 'cute',
+            enableDecals: false,
+            maxParticles: 100
+        });
+
+        // Sound mode: 'full' | 'minimal' | 'mute'
+        this.soundMode = 'full';
+
+        // Ambient state tracking
+        this.currentAmbientMood = null;
+
         // Start decay timer
         this.startDecayTimer();
+    }
+
+    // Sound mode cycling
+    cycleSoundMode() {
+        const modes = ['full', 'minimal', 'mute'];
+        const idx = modes.indexOf(this.soundMode);
+        this.soundMode = modes[(idx + 1) % modes.length];
+        this.sounds.setSoundMode(this.soundMode);
+        return this.soundMode;
     }
 
     createNewPet() {
@@ -105,6 +138,15 @@ export class TamagotchiGame {
             if (this.pet.hunger <= 0) {
                 this.pet.isDead = true;
                 this.pet.deathCount++;
+
+                // Death sound and effects
+                this.sounds.play('death', { pitch: 0.6 });
+                this.vfx.flash('#000000', 0.4, 800);
+                this.vfx.shake(10);
+
+                // Stop any ambient music
+                this.sounds.stopAmbient();
+
                 this.emit('death');
             }
 
@@ -150,6 +192,19 @@ export class TamagotchiGame {
         // Check for evolution
         this.checkEvolution();
 
+        // Play eating sound and spawn hearts
+        this.sounds.play('eat', { pitch: 0.9 + Math.random() * 0.2 });
+
+        // Spawn heart particles for happiness
+        for (let i = 0; i < 3; i++) {
+            setTimeout(() => {
+                this.vfx.spawnHeart(
+                    this.canvas.width / 2 + (Math.random() - 0.5) * 60,
+                    this.canvas.height / 2 - 40
+                );
+            }, i * 100);
+        }
+
         // Trigger eating animation
         this.emit('eating', { tool, nutrition });
 
@@ -181,6 +236,21 @@ export class TamagotchiGame {
 
         this.pet.happiness = Math.max(0, this.pet.happiness - 10);
         this.pet.mood = 'sad';
+
+        // Play sad sound and screen shake
+        this.sounds.play('error', { pitch: 0.7 });
+        this.vfx.shake(5);
+
+        // Spawn sad particles (tears)
+        for (let i = 0; i < 2; i++) {
+            setTimeout(() => {
+                this.vfx.spawn('sad',
+                    this.canvas.width / 2 + (i === 0 ? -15 : 15),
+                    this.canvas.height / 2 - 50
+                );
+            }, i * 200);
+        }
+
         this.emit('error');
         this.savePet();
     }
@@ -192,6 +262,28 @@ export class TamagotchiGame {
         this.pet.hunger = Math.min(100, this.pet.hunger + 25);
         this.pet.happiness = Math.min(100, this.pet.happiness + 20);
         this.pet.mood = 'celebrating';
+
+        // Play celebration fanfare!
+        this.sounds.play('success', { pitch: 1.2 });
+        this.sounds.synthArpeggio('celebration', {
+            notes: [523, 659, 784, 1047],  // C major arpeggio
+            duration: 150
+        });
+
+        // Fireworks explosion!
+        this.vfx.spawnFireworks(this.canvas.width / 2, this.canvas.height / 2 - 30, 8);
+        this.vfx.flash('#ffff00', 0.3, 200);
+
+        // Spawn celebration particles
+        for (let i = 0; i < 5; i++) {
+            setTimeout(() => {
+                this.vfx.spawnStar(
+                    this.canvas.width / 2 + (Math.random() - 0.5) * 80,
+                    this.canvas.height / 2 - 60 + (Math.random() - 0.5) * 40
+                );
+            }, i * 100);
+        }
+
         this.emit('commit', { message });
 
         setTimeout(() => {
@@ -206,25 +298,55 @@ export class TamagotchiGame {
     updateMood() {
         if (this.pet.isDead) {
             this.pet.mood = 'dead';
+            this.updateAmbientMood('dead');
             return;
         }
 
         if (this.pet.mood === 'celebrating') return;  // Don't interrupt celebrations
 
         const { hunger, happiness, energy } = this.pet;
+        let newMood;
 
         if (energy < 20) {
-            this.pet.mood = 'sleeping';
+            newMood = 'sleeping';
         } else if (hunger < 20) {
-            this.pet.mood = 'hungry';
+            newMood = 'hungry';
         } else if (happiness < 30) {
-            this.pet.mood = 'sad';
+            newMood = 'sad';
         } else if (hunger > 80 && happiness > 80) {
-            this.pet.mood = 'ecstatic';
+            newMood = 'ecstatic';
         } else if (hunger > 50 && happiness > 50) {
-            this.pet.mood = 'happy';
+            newMood = 'happy';
         } else {
-            this.pet.mood = 'content';
+            newMood = 'content';
+        }
+
+        this.pet.mood = newMood;
+        this.updateAmbientMood(newMood);
+    }
+
+    // Update ambient music based on mood
+    updateAmbientMood(mood) {
+        if (mood === this.currentAmbientMood) return;
+        this.currentAmbientMood = mood;
+
+        // Map moods to ambient tracks
+        const moodAmbient = {
+            'happy': 'happy',
+            'ecstatic': 'happy',
+            'content': 'calm',
+            'sleeping': 'sleep',
+            'sad': 'sad',
+            'hungry': 'sad',
+            'dead': null,
+            'celebrating': 'happy'
+        };
+
+        const ambient = moodAmbient[mood];
+        if (ambient) {
+            this.sounds.playAmbient(ambient, 0.3);
+        } else {
+            this.sounds.stopAmbient();
         }
     }
 
@@ -245,6 +367,30 @@ export class TamagotchiGame {
             if (totalTasksFed >= thresholds[i].tasks && age >= thresholds[i].days) {
                 this.pet.evolution = i;
                 this.determinePersonality();
+
+                // EVOLUTION! Big celebration
+                this.sounds.play('levelup', { pitch: 1.0 });
+                this.sounds.synthArpeggio('evolution', {
+                    notes: [262, 330, 392, 523, 659, 784],
+                    duration: 120
+                });
+
+                // Dramatic flash and sparkles
+                this.vfx.flash('#ffffff', 0.5, 400);
+                this.vfx.shake(8);
+
+                // Spawn lots of sparkles around the pet
+                for (let j = 0; j < 12; j++) {
+                    setTimeout(() => {
+                        const angle = (j / 12) * Math.PI * 2;
+                        const radius = 40 + Math.random() * 20;
+                        this.vfx.spawnSparkle(
+                            this.canvas.width / 2 + Math.cos(angle) * radius,
+                            this.canvas.height / 2 - 20 + Math.sin(angle) * radius
+                        );
+                    }, j * 50);
+                }
+
                 this.emit('evolution', { newStage: i });
                 break;
             }
@@ -289,6 +435,26 @@ export class TamagotchiGame {
         // Keep age and evolution, but reset some progress
         this.pet.totalTasksFed = Math.floor(this.pet.totalTasksFed * 0.8);
 
+        // Revival sound and effects!
+        this.sounds.play('revive', { pitch: 1.0 });
+        this.sounds.synthArpeggio('magic', {
+            notes: [196, 262, 330, 392, 523],
+            duration: 100
+        });
+
+        // Heavenly flash effect
+        this.vfx.flash('#ffffff', 0.6, 500);
+
+        // Sparkles rising up
+        for (let i = 0; i < 8; i++) {
+            setTimeout(() => {
+                this.vfx.spawn('rise',
+                    this.canvas.width / 2 + (Math.random() - 0.5) * 60,
+                    this.canvas.height / 2 + 20
+                );
+            }, i * 80);
+        }
+
         this.emit('revive');
         this.savePet();
     }
@@ -331,6 +497,9 @@ export class TamagotchiGame {
             this.frame = (this.frame + 1) % 4;
             this.animationTimer = 0;
         }
+
+        // Update visual effects
+        this.vfx.update(deltaTime);
     }
 
     // Render the pet
@@ -339,6 +508,14 @@ export class TamagotchiGame {
         const width = this.canvas.width;
         const height = this.canvas.height;
 
+        // Apply screen shake from VFX
+        ctx.save();
+        if (this.vfx.screenShake && this.vfx.screenShake.intensity > 0) {
+            const shakeX = (Math.random() - 0.5) * this.vfx.screenShake.intensity;
+            const shakeY = (Math.random() - 0.5) * this.vfx.screenShake.intensity;
+            ctx.translate(shakeX, shakeY);
+        }
+
         // Clear with LCD-style background
         ctx.fillStyle = '#9bbc0f';  // Classic Game Boy green
         ctx.fillRect(0, 0, width, height);
@@ -346,11 +523,24 @@ export class TamagotchiGame {
         // Draw pet
         this.drawPet(width / 2, height / 2 - 20);
 
+        // Render visual effects (particles)
+        this.vfx.render(ctx);
+
         // Draw stats bars at bottom
         this.drawStats();
 
         // Draw status text
         this.drawStatus();
+
+        ctx.restore();
+
+        // Apply screen flash overlay
+        if (this.vfx.screenFlash && this.vfx.screenFlash.alpha > 0) {
+            ctx.fillStyle = this.vfx.screenFlash.color;
+            ctx.globalAlpha = this.vfx.screenFlash.alpha;
+            ctx.fillRect(0, 0, width, height);
+            ctx.globalAlpha = 1;
+        }
     }
 
     drawPet(x, y) {

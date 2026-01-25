@@ -2,12 +2,14 @@
 // Match colored pills to eliminate bugs in your codebase
 
 import { BaseGame } from '../shared/BaseGame.js';
+import { VisualEffectsManager } from '../shared/VisualEffectsManager.js';
 
 class DoctorSoundManager {
     constructor() {
         this.audioContext = null;
         this.enabled = true;
         this.masterVolume = 0.3;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -21,8 +23,21 @@ class DoctorSoundManager {
         return this.enabled;
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            return ['levelClear', 'bugKill', 'error', 'combo'].includes(soundType);
+        }
+        return true;
+    }
+
     play(type) {
         if (!this.enabled) return;
+        if (!this.shouldPlay(type)) return;
         this.init();
 
         const now = this.audioContext.currentTime;
@@ -107,6 +122,27 @@ class DoctorSoundManager {
                 oscillator.start(now);
                 oscillator.stop(now + 0.2);
                 break;
+
+            case 'error':
+                // Warning beep for errors
+                oscillator.frequency.setValueAtTime(200, now);
+                oscillator.frequency.setValueAtTime(150, now + 0.1);
+                oscillator.type = 'square';
+                gainNode.gain.setValueAtTime(this.masterVolume * 0.4, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                oscillator.start(now);
+                oscillator.stop(now + 0.2);
+                break;
+
+            case 'spawn':
+                // Subtle spawn sound
+                oscillator.frequency.setValueAtTime(440, now);
+                oscillator.type = 'sine';
+                gainNode.gain.setValueAtTime(this.masterVolume * 0.1, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                oscillator.start(now);
+                oscillator.stop(now + 0.05);
+                break;
         }
     }
 }
@@ -170,6 +206,13 @@ export class DoctorGame extends BaseGame {
         // Visual effects
         this.backgroundParticles = [];
         this.generateBackgroundParticles();
+
+        // Enhanced visual effects manager
+        this.vfx = new VisualEffectsManager(ctx, canvas, {
+            theme: 'medical',
+            maxParticles: 150,
+            enableDecals: false
+        });
 
         // Start with bugs
         this.spawnBugs();
@@ -345,6 +388,9 @@ export class DoctorGame extends BaseGame {
             this.levelUp();
         }
 
+        // Update visual effects
+        this.vfx.update(deltaTime);
+
         super.update(deltaTime);
     }
 
@@ -509,6 +555,18 @@ export class DoctorGame extends BaseGame {
                     '#00ff88',
                     24
                 );
+
+                // VFX for bug kills
+                this.vfx.spawn('cure',
+                    this.boardOffsetX + this.cols * this.cellSize / 2,
+                    this.boardOffsetY + 100,
+                    { count: 15 * bugsInMatch }
+                );
+
+                if (this.combo > 1) {
+                    this.vfx.shake(5 * this.combo);
+                    this.vfx.flash('#00ff88', 0.2 + this.combo * 0.05, 200);
+                }
             }
         }
     }
@@ -575,7 +633,21 @@ export class DoctorGame extends BaseGame {
         this.dropInterval = Math.max(200, 1000 - this.level * 50);
         this.sounds.play('levelClear');
         this.addFloatingText(this.canvas.width / 2, this.canvas.height / 2, `LEVEL ${this.level}!`, '#ffcc00', 40);
-        this.triggerScreenFlash('#00ff88', 0.3);
+
+        // Massive celebration VFX
+        this.vfx.flash('#00ff88', 0.5, 400);
+        this.vfx.shake(15);
+
+        // Fireworks across the board
+        for (let i = 0; i < 6; i++) {
+            setTimeout(() => {
+                this.vfx.spawn('cure',
+                    this.boardOffsetX + Math.random() * this.cols * this.cellSize,
+                    this.boardOffsetY + Math.random() * this.rows * this.cellSize,
+                    { count: 20 }
+                );
+            }, i * 150);
+        }
 
         // Reset board and spawn new bugs
         setTimeout(() => {
@@ -672,6 +744,9 @@ export class DoctorGame extends BaseGame {
 
         // Draw UI
         this.renderUI();
+
+        // Render VFX
+        this.vfx.render();
 
         // Base effects
         super.render();

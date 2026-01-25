@@ -60,15 +60,16 @@ export class TargetManager {
 
         // Tool to target type mapping - units spawn from bunkers
         // Infantry HP is LOW - they go down fast with a few rounds or one Bofors hit
+        // Movement speeds reduced significantly for slower, more cinematic gameplay
         this.toolMapping = {
-            // Infantry - VERY LOW HP, slow movement, easy targets
-            'Read': { type: 'infantry', category: 'infantry', hp: 8, points: 15, speed: 0.02, size: 6 },
-            'Write': { type: 'infantry', category: 'infantry', hp: 10, points: 20, speed: 0.018, size: 6 },
-            'Edit': { type: 'infantry', category: 'infantry', hp: 8, points: 15, speed: 0.019, size: 6 },
-            'Grep': { type: 'infantry', category: 'infantry', hp: 6, points: 10, speed: 0.022, size: 5 },
-            'Glob': { type: 'infantry', category: 'infantry', hp: 6, points: 10, speed: 0.021, size: 5 },
-            'LS': { type: 'infantry', category: 'infantry', hp: 5, points: 8, speed: 0.025, size: 5 },
-            'NotebookEdit': { type: 'infantry', category: 'infantry', hp: 8, points: 12, speed: 0.02, size: 5 },
+            // Infantry - VERY LOW HP, very slow movement, easy targets (speeds reduced ~70%)
+            'Read': { type: 'infantry', category: 'infantry', hp: 8, points: 15, speed: 0.006, size: 6 },
+            'Write': { type: 'infantry', category: 'infantry', hp: 10, points: 20, speed: 0.005, size: 6 },
+            'Edit': { type: 'infantry', category: 'infantry', hp: 8, points: 15, speed: 0.006, size: 6 },
+            'Grep': { type: 'infantry', category: 'infantry', hp: 6, points: 10, speed: 0.007, size: 5 },
+            'Glob': { type: 'infantry', category: 'infantry', hp: 6, points: 10, speed: 0.006, size: 5 },
+            'LS': { type: 'infantry', category: 'infantry', hp: 5, points: 8, speed: 0.008, size: 5 },
+            'NotebookEdit': { type: 'infantry', category: 'infantry', hp: 8, points: 12, speed: 0.006, size: 5 },
 
             // Vehicles - tougher, need Bofors or sustained gatling
             'Bash': { type: 'technical', category: 'vehicles', hp: 60, points: 50, speed: 0.08, size: 15 },
@@ -208,8 +209,8 @@ export class TargetManager {
         const x = bunker.x + Math.cos(spawnAngle) * (bunker.size + 10);
         const y = bunker.y + Math.sin(spawnAngle) * (bunker.size + 10);
 
-        // Orbital parameters - units will circle their bunker VERY slowly
-        const orbitSpeed = (0.00005 + Math.random() * 0.00008) * (Math.random() > 0.5 ? 1 : -1); // Very slow patrol
+        // Orbital parameters - units will circle their bunker EXTREMELY slowly for cinematic effect
+        const orbitSpeed = (0.000015 + Math.random() * 0.000025) * (Math.random() > 0.5 ? 1 : -1); // Glacial patrol (was 0.00005-0.00013)
         const orbitAngle = spawnAngle; // Starting angle in orbit
 
         // Occasionally spawn vehicles instead of infantry

@@ -1,7 +1,12 @@
 // 1942: Code Squadron - Entry Point
+// Uses shared DemoMode, GameUI, and GameConnector for consistent functionality
+
 import { ShooterGame } from './ShooterGame.js';
 import { GameConnector } from '../shared/GameConnector.js';
+import { DemoMode } from '../shared/DemoMode.js';
+import { GameUI } from '../shared/GameUI.js';
 import { HelpSystem } from '../shared/HelpSystem.js';
+import { LayoutManager } from '../shared/LayoutManager.js';
 
 class CodeSquadronApp {
     constructor() {
@@ -9,8 +14,11 @@ class CodeSquadronApp {
         this.ctx = this.canvas.getContext('2d');
         this.game = null;
         this.connector = null;
+        this.demoMode = null;
+        this.gameUI = null;
         this.helpSystem = null;
         this.lastTime = 0;
+        this.isLiveMode = false;
 
         this.init();
     }
@@ -20,10 +28,51 @@ class CodeSquadronApp {
         this.setupHelp();
         this.setupControls();
         this.setupUI();
+        this.initGameUI();
+        this.setupLayoutManager();
         await this.tryConnect();
         this.game.start();
         this.gameLoop();
         this.updateStats();
+    }
+
+    setupLayoutManager() {
+        this.layoutManager = new LayoutManager('shooter-layout', {
+            selectors: ['#stats', '#controls', '#connectionStatus'],
+            onEditModeChange: (isEditing) => {
+                if (isEditing) {
+                    this.game.pause();
+                    this.showNotification('Layout Edit Mode - Drag panels, Z to save');
+                } else {
+                    this.game.resume();
+                    this.showNotification('Layout saved!');
+                }
+            }
+        });
+    }
+
+    initGameUI() {
+        // Initialize GameUI for telemetry display and repository tracking
+        this.gameUI = new GameUI(this.game, {
+            showRepositories: true,
+            showTokenDashboard: true,
+            showTimeline: true,
+            showGamification: true,
+            theme: 'default'
+        });
+
+        // Connect GameUI to game events
+        this.game.on('taskQueued', (task) => {
+            this.gameUI.onTaskQueued(task);
+        });
+
+        this.game.on('enemyDestroyed', (data) => {
+            this.gameUI.logEvent(data.task, 'intercepted');
+        });
+
+        this.game.on('scoreUpdate', (score) => {
+            // Score tracked internally by game
+        });
     }
 
     setupHelp() {
@@ -65,6 +114,15 @@ class CodeSquadronApp {
                         { name: 'Level 2', description: '3-way spread' },
                         { name: 'Level 3', description: '5-way spread' }
                     ]
+                },
+                {
+                    title: 'Connection Modes',
+                    type: 'list',
+                    items: [
+                        'LIVE: Real Claude Code tool invocations spawn enemies',
+                        'DEMO: Simulated coding activity for demonstration',
+                        'Press D to toggle between modes when server available'
+                    ]
                 }
             ]
         ));
@@ -82,6 +140,10 @@ class CodeSquadronApp {
                 case 'm':
                     const enabled = this.game.sounds.toggle();
                     this.showNotification(enabled ? 'Sound ON' : 'Sound OFF');
+                    break;
+                case 'd':
+                    // Toggle demo/live mode
+                    this.toggleMode();
                     break;
                 case ' ':
                 case 'p':
@@ -112,6 +174,31 @@ class CodeSquadronApp {
                 soundBtn.textContent = enabled ? '🔊' : '🔇';
             });
         }
+
+        // Add mode toggle button if it exists
+        const modeBtn = document.getElementById('modeBtn');
+        if (modeBtn) {
+            modeBtn.addEventListener('click', () => this.toggleMode());
+        }
+
+        const connectBtn = document.getElementById('connectBtn');
+        if (connectBtn) {
+            connectBtn.addEventListener('click', () => this.tryConnect());
+        }
+
+        const demoBtn = document.getElementById('demoBtn');
+        if (demoBtn) {
+            demoBtn.addEventListener('click', () => this.startDemoMode());
+        }
+
+        const metricsBtn = document.getElementById('metricsBtn');
+        if (metricsBtn) {
+            metricsBtn.addEventListener('click', () => {
+                if (this.gameUI) {
+                    this.gameUI.toggleMetrics();
+                }
+            });
+        }
     }
 
     async tryConnect() {
@@ -125,11 +212,47 @@ class CodeSquadronApp {
 
                 this.connector.onEvent('connected', () => {
                     if (statusEl) statusEl.innerHTML = '<span class="status-dot connected"></span> LIVE';
-                    this.showNotification('Connected!');
+                    this.isLiveMode = true;
+                    this.showNotification('Connected to Claude Code!');
+
+                    // Stop demo mode when live connection established
+                    if (this.demoMode && this.demoMode.isRunning) {
+                        this.demoMode.stop();
+                    }
                 });
 
                 this.connector.onEvent('disconnected', () => {
                     if (statusEl) statusEl.innerHTML = '<span class="status-dot disconnected"></span> OFFLINE';
+                    this.isLiveMode = false;
+                    // Auto-start demo mode on disconnect
+                    this.startDemoMode();
+                });
+
+                // Listen for tool events and update GameUI
+                this.connector.onEvent('tool', ({ task, event }) => {
+                    // GameUI is updated via game.queueTask which triggers taskQueued event
+                    // Update session metrics if available
+                    if (event.sessionMetrics || event.globalMetrics) {
+                        this.gameUI.updateSessionMetrics(event.sessionMetrics, event.globalMetrics);
+                    }
+                });
+
+                // Listen for achievement events
+                this.connector.onEvent('achievement', (data) => {
+                    this.game.triggerCelebration('achievement', data);
+                    this.gameUI.onCelebration({ type: 'achievement', data });
+                });
+
+                // Listen for scoring updates
+                this.connector.onEvent('scoring', (data) => {
+                    if (data.scoring) {
+                        this.game.score = data.scoring.score || this.game.score;
+                    }
+                });
+
+                // Listen for git events (trigger shield effects)
+                this.connector.onEvent('git', (data) => {
+                    this.showNotification(`Git: ${data.gitType || 'command'}`);
                 });
 
                 await this.connector.connect();
@@ -144,7 +267,59 @@ class CodeSquadronApp {
     }
 
     startDemoMode() {
-        // Demo mode handled internally by game
+        if (this.demoMode && this.demoMode.isRunning) {
+            return; // Already running
+        }
+
+        // Initialize DemoMode with game reference
+        this.demoMode = new DemoMode(this.game, {
+            waveEnabled: true,
+            projectCount: 6,
+            gitCommandFrequency: 0.15,
+            errorFrequency: 0.03,
+            baseSpawnDelay: 1500,
+            minSpawnDelay: 400
+        });
+
+        // Register demo projects as repositories in GameUI
+        this.demoMode.demoProjects.forEach(project => {
+            this.gameUI.addRepository({
+                name: project.name,
+                color: project.color
+            });
+        });
+
+        this.demoMode.start();
+        this.isLiveMode = false;
+        this.showNotification('Demo Mode Active');
+
+        const statusEl = document.getElementById('connectionStatus');
+        if (statusEl) statusEl.innerHTML = '<span class="status-dot disconnected"></span> DEMO';
+    }
+
+    stopDemoMode() {
+        if (this.demoMode) {
+            this.demoMode.stop();
+        }
+    }
+
+    toggleMode() {
+        if (this.isLiveMode) {
+            // Switch to demo mode
+            this.startDemoMode();
+            this.showNotification('Switched to DEMO mode');
+        } else if (this.connector && this.connector.connected) {
+            // Switch back to live mode
+            this.stopDemoMode();
+            this.isLiveMode = true;
+            const statusEl = document.getElementById('connectionStatus');
+            if (statusEl) statusEl.innerHTML = '<span class="status-dot connected"></span> LIVE';
+            this.showNotification('Switched to LIVE mode');
+        } else {
+            // Try to reconnect
+            this.showNotification('Attempting to connect...');
+            this.tryConnect();
+        }
     }
 
     gameLoop() {
@@ -169,6 +344,19 @@ class CodeSquadronApp {
             if (waveEl) waveEl.textContent = this.game.wave;
             if (killsEl) killsEl.textContent = this.game.enemiesKilled;
             if (powerEl) powerEl.textContent = '*'.repeat(this.game.player.powerLevel);
+
+            // Update demo mode metrics display if in demo mode
+            if (this.demoMode && this.demoMode.isRunning) {
+                const metrics = this.demoMode.getSessionMetrics();
+                this.gameUI.updateSessionMetrics(null, {
+                    totalInputTokens: metrics.totalInputTokens,
+                    totalOutputTokens: metrics.totalOutputTokens,
+                    totalCacheReadTokens: metrics.totalCacheReadTokens,
+                    totalTokens: metrics.totalTokens,
+                    totalCostUsd: metrics.estimatedCostUsd,
+                    totalDurationMs: metrics.durationMs
+                });
+            }
         }, 100);
     }
 

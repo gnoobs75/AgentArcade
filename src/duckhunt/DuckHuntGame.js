@@ -2,12 +2,14 @@
 // Shoot down flying bugs as Claude hunts through your codebase
 
 import { BaseGame } from '../shared/BaseGame.js';
+import { VisualEffectsManager } from '../shared/VisualEffectsManager.js';
 
 class DuckHuntSoundManager {
     constructor() {
         this.audioContext = null;
         this.enabled = true;
         this.masterVolume = 0.3;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -21,8 +23,21 @@ class DuckHuntSoundManager {
         return this.enabled;
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            return ['roundStart', 'perfectRound', 'dogLaugh', 'error'].includes(soundType);
+        }
+        return true;
+    }
+
     play(type) {
         if (!this.enabled) return;
+        if (!this.shouldPlay(type)) return;
         this.init();
 
         const now = this.audioContext.currentTime;
@@ -144,6 +159,56 @@ class DuckHuntSoundManager {
                 });
                 break;
             }
+
+            case 'error': {
+                // Alarm sound for errors
+                const osc = this.audioContext.createOscillator();
+                const gain = this.audioContext.createGain();
+                osc.connect(gain);
+                gain.connect(this.audioContext.destination);
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.setValueAtTime(200, now + 0.1);
+                osc.frequency.setValueAtTime(150, now + 0.2);
+                osc.type = 'sawtooth';
+                gain.gain.setValueAtTime(this.masterVolume * 0.4, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+                break;
+            }
+
+            case 'combo': {
+                // Quick ascending notes for combo
+                [600, 750, 900].forEach((freq, i) => {
+                    const osc = this.audioContext.createOscillator();
+                    const gain = this.audioContext.createGain();
+                    osc.connect(gain);
+                    gain.connect(this.audioContext.destination);
+                    osc.frequency.setValueAtTime(freq, now + i * 0.05);
+                    osc.type = 'square';
+                    gain.gain.setValueAtTime(this.masterVolume * 0.2, now + i * 0.05);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.05 + 0.1);
+                    osc.start(now + i * 0.05);
+                    osc.stop(now + i * 0.05 + 0.1);
+                });
+                break;
+            }
+
+            case 'spawn': {
+                // Quick chirp for duck spawn
+                const osc = this.audioContext.createOscillator();
+                const gain = this.audioContext.createGain();
+                osc.connect(gain);
+                gain.connect(this.audioContext.destination);
+                osc.frequency.setValueAtTime(500, now);
+                osc.frequency.exponentialRampToValueAtTime(800, now + 0.05);
+                osc.type = 'sine';
+                gain.gain.setValueAtTime(this.masterVolume * 0.15, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                osc.start(now);
+                osc.stop(now + 0.08);
+                break;
+            }
         }
     }
 }
@@ -155,6 +220,13 @@ export class DuckHuntGame extends BaseGame {
         });
 
         this.sounds = new DuckHuntSoundManager();
+
+        // Enhanced visual effects
+        this.vfx = new VisualEffectsManager(ctx, canvas, {
+            theme: 'arcade',
+            maxParticles: 150,
+            enableDecals: false
+        });
 
         // Scene dimensions
         this.groundY = canvas.height - 100;
@@ -209,6 +281,14 @@ export class DuckHuntGame extends BaseGame {
         this.spawnInterval = 2000;
         this.roundEndTimer = 0;
         this.betweenRounds = false;
+
+        // Error tracking
+        this.lastErrorCount = 0;
+
+        // Combo tracking
+        this.comboHits = 0;
+        this.comboTimer = 0;
+        this.comboTimeout = 3000;
     }
 
     generateScene() {
@@ -233,23 +313,92 @@ export class DuckHuntGame extends BaseGame {
 
     queueTask(task) {
         super.queueTask(task);
+
+        // Error detection
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+            this.sounds.play('error');
+        }
+        this.lastErrorCount = currentErrors;
+    }
+
+    onNewError(count) {
+        // Flash screen red
+        this.triggerScreenFlash('#ff0000', 0.3);
+        // Spawn error ducks (red, high value)
+        for (let i = 0; i < count; i++) {
+            this.spawnErrorDuck();
+        }
+    }
+
+    spawnErrorDuck() {
+        const fromLeft = Math.random() < 0.5;
+        const duck = {
+            x: fromLeft ? 50 : this.canvas.width - 50,
+            y: this.groundY - 50,
+            vx: (fromLeft ? 1 : -1) * (3 + Math.random() * 2),
+            vy: -(3 + Math.random() * 2),
+            type: 'error',
+            body: '#ff0000',
+            head: '#cc0000',
+            points: 1500,
+            state: 'flying',
+            wingPhase: 0,
+            hitTimer: 0,
+            tool: 'ERROR',
+            isError: true
+        };
+        this.ducks.push(duck);
+        this.ducksSpawned++;
+    }
+
+    getTaskLanguage(task) {
+        const filePath = task.eventData?.tool_input?.file_path ||
+                         task.eventData?.tool_input?.path || '';
+        const ext = filePath.split('.').pop()?.toLowerCase();
+        const extToLang = {
+            'js': 'javascript', 'jsx': 'javascript', 'mjs': 'javascript',
+            'ts': 'typescript', 'tsx': 'typescript',
+            'py': 'python', 'pyw': 'python',
+            'java': 'java', 'go': 'go', 'rs': 'rust',
+            'rb': 'ruby', 'php': 'php', 'swift': 'swift',
+            'c': 'c', 'cpp': 'cpp', 'h': 'c', 'hpp': 'cpp',
+            'cs': 'csharp', 'css': 'css', 'html': 'html',
+            'json': 'json', 'yaml': 'yaml', 'yml': 'yaml',
+            'md': 'markdown', 'sh': 'bash', 'bash': 'bash'
+        };
+        return extToLang[ext] || null;
     }
 
     processTaskQueue() {
         while (this.taskQueue.length > 0 && this.ducks.length < this.maxDucks && this.ducksSpawned < this.ducksPerRound) {
             const task = this.taskQueue.shift();
-            this.spawnDuck(task.tool);
+            this.spawnDuck(task.tool, task);
         }
     }
 
-    spawnDuck(tool) {
+    spawnDuck(tool, task = null) {
         const duckType = this.toolToDuck[tool] || 'green';
         const colors = {
             'green': { body: '#228b22', head: '#006400', points: 500 },
             'red': { body: '#8b0000', head: '#dc143c', points: 800 },
             'blue': { body: '#00008b', head: '#4169e1', points: 1000 }
         };
-        const duckColor = colors[duckType];
+        let duckColor = colors[duckType];
+
+        // Language-based coloring overrides default
+        if (task) {
+            const lang = this.getTaskLanguage(task);
+            if (lang) {
+                const langColor = this.getLanguageColor(lang);
+                duckColor = {
+                    body: langColor,
+                    head: this.darkenColor(langColor),
+                    points: duckColor.points
+                };
+            }
+        }
 
         // Start from bottom corners, fly diagonally up
         const fromLeft = Math.random() < 0.5;
@@ -268,7 +417,14 @@ export class DuckHuntGame extends BaseGame {
 
         this.ducks.push(duck);
         this.ducksSpawned++;
-        this.sounds.play('duckFly');
+        this.sounds.play('spawn');
+    }
+
+    darkenColor(hex) {
+        const r = Math.max(0, parseInt(hex.slice(1, 3), 16) - 50);
+        const g = Math.max(0, parseInt(hex.slice(3, 5), 16) - 50);
+        const b = Math.max(0, parseInt(hex.slice(5, 7), 16) - 50);
+        return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
     }
 
     autoShoot() {
@@ -331,8 +487,29 @@ export class DuckHuntGame extends BaseGame {
                 duck.vx = 0;
                 this.sounds.play('duckHit');
                 this.ducksHit++;
-                this.score += duck.points * this.round;
-                this.addFloatingText(duck.x, duck.y, `+${duck.points * this.round}`, '#ffcc00');
+
+                // Combo tracking
+                this.comboHits++;
+                this.comboTimer = this.comboTimeout;
+
+                let pointsEarned = duck.points * this.round;
+
+                // Apply combo multiplier
+                if (this.comboHits >= 3) {
+                    const comboMultiplier = Math.min(this.comboHits, 10);
+                    pointsEarned = Math.floor(pointsEarned * (1 + comboMultiplier * 0.25));
+                    this.sounds.play('combo');
+                    this.addFloatingText(duck.x, duck.y - 20, `COMBO x${this.comboHits}!`, '#ff00ff');
+                }
+
+                // Extra particles for error ducks
+                if (duck.isError) {
+                    this.spawnParticles(duck.x, duck.y, '#ff0000', 20);
+                    this.addFloatingText(duck.x, duck.y - 40, 'BUG SQUASHED!', '#ff4444');
+                }
+
+                this.score += pointsEarned;
+                this.addFloatingText(duck.x, duck.y, `+${pointsEarned}`, '#ffcc00');
                 break;
             }
         }
@@ -343,6 +520,14 @@ export class DuckHuntGame extends BaseGame {
 
         // Process task queue
         this.processTaskQueue();
+
+        // Update combo timer
+        if (this.comboTimer > 0) {
+            this.comboTimer -= deltaTime;
+            if (this.comboTimer <= 0) {
+                this.comboHits = 0;
+            }
+        }
 
         // Between rounds
         if (this.betweenRounds) {

@@ -8,6 +8,7 @@ class NasaSoundManager {
         this.audioContext = null;
         this.enabled = true;
         this.masterVolume = 0.15;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -21,8 +22,21 @@ class NasaSoundManager {
         return this.enabled;
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            return ['alert', 'error', 'missionComplete'].includes(soundType);
+        }
+        return true;
+    }
+
     play(type) {
         if (!this.enabled) return;
+        if (!this.shouldPlay(type)) return;
         this.init();
 
         const now = this.audioContext.currentTime;
@@ -64,6 +78,38 @@ class NasaSoundManager {
                     o.start(now + i * 0.15);
                     o.stop(now + i * 0.15 + 0.1);
                 }
+                break;
+
+            case 'error':
+                // Klaxon alarm for errors
+                for (let i = 0; i < 3; i++) {
+                    const o = this.audioContext.createOscillator();
+                    const g = this.audioContext.createGain();
+                    o.connect(g);
+                    g.connect(this.audioContext.destination);
+                    o.frequency.setValueAtTime(300, now + i * 0.2);
+                    o.frequency.setValueAtTime(200, now + i * 0.2 + 0.1);
+                    o.type = 'sawtooth';
+                    g.gain.setValueAtTime(this.masterVolume * 0.3, now + i * 0.2);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.2 + 0.15);
+                    o.start(now + i * 0.2);
+                    o.stop(now + i * 0.2 + 0.15);
+                }
+                break;
+
+            case 'missionComplete':
+                [523, 659, 784, 1047].forEach((freq, i) => {
+                    const o = this.audioContext.createOscillator();
+                    const g = this.audioContext.createGain();
+                    o.connect(g);
+                    g.connect(this.audioContext.destination);
+                    o.frequency.setValueAtTime(freq, now + i * 0.15);
+                    o.type = 'sine';
+                    g.gain.setValueAtTime(this.masterVolume * 0.3, now + i * 0.15);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.15 + 0.2);
+                    o.start(now + i * 0.15);
+                    o.stop(now + i * 0.15 + 0.2);
+                });
                 break;
         }
     }
@@ -108,10 +154,21 @@ export class NasaDashboard extends BaseGame {
 
         // Alert state
         this.alerts = [];
+
+        // Error tracking
+        this.lastErrorCount = 0;
+        this.systemFailures = 0;
     }
 
     queueTask(task) {
         super.queueTask(task);
+
+        // Error detection
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+        }
+        this.lastErrorCount = currentErrors;
 
         this.commands++;
         this.dataPackets += Math.floor(Math.random() * 100) + 10;
@@ -136,6 +193,27 @@ export class NasaDashboard extends BaseGame {
             distance: 30 + Math.random() * 70,
             life: 1
         });
+    }
+
+    onNewError(count) {
+        this.systemFailures += count;
+        this.sounds.play('error');
+        this.sounds.play('alert');
+        this.triggerScreenFlash('#ff0000', 0.3);
+
+        // Reduce power and oxygen on error
+        this.telemetry.power = Math.max(30, this.telemetry.power - 5 * count);
+        this.telemetry.oxygen = Math.max(90, this.telemetry.oxygen - 0.5 * count);
+
+        // Add alert transmission
+        this.transmissions.unshift({
+            time: Date.now(),
+            message: `[ALERT] SYSTEM FAILURE DETECTED!`,
+            color: '#ff0000'
+        });
+        if (this.transmissions.length > 8) {
+            this.transmissions.pop();
+        }
     }
 
     generateTransmission(tool) {

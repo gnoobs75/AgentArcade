@@ -3,7 +3,10 @@
 
 import { InvadersGame } from './InvadersGame.js';
 import { GameConnector } from '../shared/GameConnector.js';
+import { GameUI } from '../shared/GameUI.js';
+import { DemoMode } from '../shared/DemoMode.js';
 import { HelpSystem } from '../shared/HelpSystem.js';
+import { LayoutManager } from '../shared/LayoutManager.js';
 
 class BugHuntApp {
     constructor() {
@@ -11,8 +14,11 @@ class BugHuntApp {
         this.ctx = this.canvas.getContext('2d');
         this.game = null;
         this.connector = null;
+        this.gameUI = null;
+        this.demoMode = null;
         this.helpSystem = null;
         this.animationId = null;
+        this.isLiveMode = false;
 
         this.init();
     }
@@ -20,6 +26,25 @@ class BugHuntApp {
     async init() {
         // Initialize game
         this.game = new InvadersGame(this.canvas, this.ctx);
+
+        // Initialize GameUI for telemetry display
+        this.gameUI = new GameUI(this.game, {
+            showRepositories: true,
+            showTokenDashboard: true,
+            showTimeline: true,
+            showGamification: true,
+            theme: 'retro'  // Retro theme for Space Invaders style
+        });
+
+        // Initialize DemoMode with wave-based spawning for invaders
+        this.demoMode = new DemoMode(this.game, {
+            waveEnabled: false,          // Use continuous spawning for consistent invader flow
+            projectCount: 6,
+            gitCommandFrequency: 0.15,   // 15% chance for git commands (triggers UFO)
+            errorFrequency: 0.08,        // 8% chance for error bugs
+            baseSpawnDelay: 2500,        // Slightly slower spawn for invaders
+            minSpawnDelay: 800
+        });
 
         // Setup help system
         this.setupHelp();
@@ -30,8 +55,29 @@ class BugHuntApp {
         // Setup UI buttons
         this.setupUI();
 
+        // Connect game events to GameUI
+        this.connectGameEvents();
+
+        // Setup layout manager
+        this.setupLayoutManager();
+
         // Try to connect to server
         await this.tryConnect();
+    }
+
+    setupLayoutManager() {
+        this.layoutManager = new LayoutManager('invaders-layout', {
+            selectors: ['#stats', '#controls', '#connectionStatus'],
+            onEditModeChange: (isEditing) => {
+                if (isEditing) {
+                    this.game.pause();
+                    this.showNotification('Layout Edit Mode - Drag panels, Z to save');
+                } else {
+                    this.game.resume();
+                    this.showNotification('Layout saved!');
+                }
+            }
+        });
 
         // Start game loop
         this.game.start();
@@ -72,6 +118,16 @@ class BugHuntApp {
                         { name: 'Boss Bug', description: '30 points x wave' },
                         { name: 'UFO', description: '100 points x wave' }
                     ]
+                },
+                {
+                    title: 'Telemetry',
+                    type: 'list',
+                    items: [
+                        'Token usage tracks input/output consumption',
+                        'Repository cards show project activity',
+                        'Cache efficiency shows optimization',
+                        'Cost tracking for session expenses'
+                    ]
                 }
             ]
         ));
@@ -97,6 +153,13 @@ class BugHuntApp {
                     } else {
                         this.game.pause();
                         this.showNotification('PAUSED');
+                    }
+                    break;
+                case 'd':
+                    // Toggle demo mode manually if in live mode
+                    if (this.isLiveMode) {
+                        this.startDemoMode();
+                        this.showNotification('DEMO MODE');
                     }
                     break;
                 case 'escape':
@@ -128,12 +191,62 @@ class BugHuntApp {
         if (connectBtn) {
             connectBtn.addEventListener('click', () => this.tryConnect());
         }
+
+        // Metrics button (toggle telemetry display)
+        const metricsBtn = document.getElementById('metricsBtn');
+        if (metricsBtn) {
+            metricsBtn.addEventListener('click', () => {
+                if (this.gameUI) {
+                    this.gameUI.toggleMetrics();
+                }
+            });
+        }
+    }
+
+    connectGameEvents() {
+        // Forward game events to GameUI
+        this.game.on('invaderDestroyed', (inv) => {
+            if (this.gameUI) {
+                this.gameUI.logEvent({
+                    tool: inv.tool || 'Unknown',
+                    project: inv.task?.project || 'Demo',
+                    eventData: inv.task?.eventData
+                }, 'intercepted');
+            }
+        });
+
+        // Track when tasks are queued
+        this.game.on('taskQueued', (task) => {
+            if (this.gameUI) {
+                // GameUI already handles this via its own listener
+                // but we can add additional tracking here
+            }
+        });
+
+        // Handle new errors
+        this.game.on('newError', (count) => {
+            if (this.gameUI) {
+                this.gameUI.onNewError(count);
+            }
+        });
+
+        // Handle celebrations
+        this.game.on('celebration', (data) => {
+            if (this.gameUI) {
+                this.gameUI.onCelebration(data);
+            }
+        });
     }
 
     async tryConnect() {
         const statusEl = document.getElementById('connectionStatus');
 
         try {
+            // Stop demo mode if running
+            if (this.demoMode.isRunning) {
+                this.demoMode.stop();
+            }
+
             // Check if server is available
             const serverAvailable = await GameConnector.checkServer();
 
@@ -141,27 +254,78 @@ class BugHuntApp {
                 this.connector = new GameConnector(this.game);
 
                 this.connector.onEvent('connected', () => {
+                    this.isLiveMode = true;
                     if (statusEl) {
                         statusEl.innerHTML = '<span class="status-dot connected"></span> LIVE';
                     }
                     this.showNotification('Connected to server!');
+
+                    // Stop demo mode when connected
+                    if (this.demoMode.isRunning) {
+                        this.demoMode.stop();
+                    }
                 });
 
                 this.connector.onEvent('disconnected', () => {
+                    this.isLiveMode = false;
                     if (statusEl) {
                         statusEl.innerHTML = '<span class="status-dot disconnected"></span> OFFLINE';
                     }
+                    // Restart demo mode when disconnected
+                    this.startDemoMode();
                 });
 
                 this.connector.onEvent('tool', ({ task, event }) => {
                     // Tool event received - game handles it via queueTask
                     console.log(`🐛 Bug spawned: ${task.tool}`);
+
+                    // Update GameUI with session metrics
+                    if (this.gameUI && event.sessionMetrics) {
+                        this.gameUI.updateSessionMetrics(
+                            event.sessionMetrics,
+                            this.connector.lastMetrics
+                        );
+                    }
+                });
+
+                this.connector.onEvent('achievement', (event) => {
+                    this.showNotification(`Achievement: ${event.achievement?.name || 'Unlocked!'}`);
+                    if (this.game.triggerCelebration) {
+                        this.game.triggerCelebration('achievement', event);
+                    }
+                });
+
+                this.connector.onEvent('scoring', (event) => {
+                    // Update game score from server
+                    if (event.scoring) {
+                        // Sync server score if higher
+                        if (event.scoring.score > this.game.score) {
+                            this.game.score = event.scoring.score;
+                        }
+                    }
+                });
+
+                this.connector.onEvent('git', (event) => {
+                    // Git events could spawn special UFOs
+                    if (event.gitType === 'commit' || event.gitType === 'push') {
+                        this.game.spawnUFO({
+                            tool: 'Git',
+                            project: event.project,
+                            eventData: event
+                        });
+                    }
                 });
 
                 await this.connector.connect();
 
                 // Fetch initial state
-                await this.connector.fetchGameState();
+                const gameState = await this.connector.fetchGameState();
+                if (gameState && this.gameUI) {
+                    this.gameUI.updateSessionMetrics(
+                        gameState.metrics?.sessions,
+                        gameState.metrics?.global
+                    );
+                }
             } else {
                 if (statusEl) {
                     statusEl.innerHTML = '<span class="status-dot disconnected"></span> DEMO';
@@ -179,26 +343,27 @@ class BugHuntApp {
     }
 
     startDemoMode() {
-        // Spawn demo tasks periodically
-        setInterval(() => {
-            if (!this.game.isRunning || this.game.isPaused) return;
+        this.isLiveMode = false;
 
-            const tools = ['Read', 'Write', 'Edit', 'Grep', 'Glob', 'Bash', 'Task'];
-            const tool = tools[Math.floor(Math.random() * tools.length)];
+        // Stop if already running
+        if (this.demoMode.isRunning) {
+            this.demoMode.stop();
+        }
 
-            this.game.queueTask({
-                id: Date.now(),
-                tool: tool,
-                name: tool,
-                project: 'Demo Project',
-                session: 'demo-session',
-                eventData: {
-                    sessionMetrics: {
-                        errorCount: Math.random() > 0.9 ? 1 : 0
-                    }
-                }
-            });
-        }, 2000 + Math.random() * 3000);
+        // Start demo mode with continuous spawning
+        this.demoMode.start();
+
+        // Also register demo projects with GameUI for repository tracking
+        this.demoMode.demoProjects.forEach(project => {
+            if (this.gameUI) {
+                this.gameUI.addRepository({
+                    name: project.name,
+                    color: project.color
+                });
+            }
+        });
+
+        console.log('🎮 Demo mode started');
     }
 
     gameLoop() {
@@ -224,6 +389,14 @@ class BugHuntApp {
 
             const bugsEl = document.getElementById('bugs');
             if (bugsEl) bugsEl.textContent = `BUGS: ${this.game.bugsDestroyed}`;
+
+            // Update telemetry from demo mode if in demo mode
+            if (!this.isLiveMode && this.demoMode) {
+                const demoMetrics = this.demoMode.getSessionMetrics();
+                if (this.gameUI && demoMetrics) {
+                    this.gameUI.updateSessionMetrics(demoMetrics, demoMetrics);
+                }
+            }
         }, 100);
     }
 
@@ -238,9 +411,35 @@ class BugHuntApp {
             setTimeout(() => notification.remove(), 300);
         }, 1500);
     }
+
+    destroy() {
+        // Cleanup
+        if (this.animationId) {
+            cancelAnimationFrame(this.animationId);
+        }
+        if (this.demoMode) {
+            this.demoMode.stop();
+        }
+        if (this.connector) {
+            this.connector.disconnect();
+        }
+        if (this.gameUI) {
+            this.gameUI.destroy();
+        }
+        if (this.game) {
+            this.game.stop();
+        }
+    }
 }
 
 // Start the app when DOM is ready
 document.addEventListener('DOMContentLoaded', () => {
-    new BugHuntApp();
+    window.bugHuntApp = new BugHuntApp();
+});
+
+// Cleanup on page unload
+window.addEventListener('beforeunload', () => {
+    if (window.bugHuntApp) {
+        window.bugHuntApp.destroy();
+    }
 });

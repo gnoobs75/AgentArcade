@@ -2,12 +2,14 @@
 // Defend your repository from bugs and errors with tool-powered towers
 
 import { BaseGame } from '../shared/BaseGame.js';
+import { VisualEffectsManager } from '../shared/VisualEffectsManager.js';
 
 class TowerSoundManager {
     constructor() {
         this.audioContext = null;
         this.enabled = true;
         this.masterVolume = 0.3;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -21,8 +23,21 @@ class TowerSoundManager {
         return this.enabled;
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            return ['waveStart', 'enemyReachBase', 'error', 'bossSpawn'].includes(soundType);
+        }
+        return true;
+    }
+
     play(type) {
         if (!this.enabled) return;
+        if (!this.shouldPlay(type)) return;
         this.init();
 
         const now = this.audioContext.currentTime;
@@ -108,6 +123,43 @@ class TowerSoundManager {
                 oscillator.start(now);
                 oscillator.stop(now + 0.35);
                 break;
+
+            case 'error':
+                // Alarm sound for errors
+                oscillator.frequency.setValueAtTime(200, now);
+                oscillator.frequency.setValueAtTime(300, now + 0.1);
+                oscillator.frequency.setValueAtTime(200, now + 0.2);
+                oscillator.type = 'square';
+                gainNode.gain.setValueAtTime(this.masterVolume * 0.4, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                oscillator.start(now);
+                oscillator.stop(now + 0.3);
+                break;
+
+            case 'bossSpawn':
+                // Deep warning for boss enemies
+                oscillator.frequency.setValueAtTime(80, now);
+                oscillator.frequency.exponentialRampToValueAtTime(60, now + 0.5);
+                oscillator.type = 'sawtooth';
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(500, now);
+                gainNode.gain.setValueAtTime(this.masterVolume * 0.5, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+                oscillator.start(now);
+                oscillator.stop(now + 0.5);
+                break;
+
+            case 'combo':
+                // Quick ascending notes for kill streak
+                oscillator.frequency.setValueAtTime(600, now);
+                oscillator.frequency.setValueAtTime(800, now + 0.05);
+                oscillator.frequency.setValueAtTime(1000, now + 0.1);
+                oscillator.type = 'sine';
+                gainNode.gain.setValueAtTime(this.masterVolume * 0.25, now);
+                gainNode.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+                oscillator.start(now);
+                oscillator.stop(now + 0.15);
+                break;
         }
     }
 }
@@ -119,6 +171,13 @@ export class TowerGame extends BaseGame {
         });
 
         this.sounds = new TowerSoundManager();
+
+        // Enhanced visual effects
+        this.vfx = new VisualEffectsManager(ctx, canvas, {
+            theme: 'scifi',
+            maxParticles: 200,
+            enableDecals: false
+        });
 
         // Game grid
         this.gridWidth = 20;
@@ -222,11 +281,60 @@ export class TowerGame extends BaseGame {
 
     queueTask(task) {
         super.queueTask(task);
+
+        // Check for errors - spawn stronger enemies on errors
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > (this.lastErrorCount || 0)) {
+            this.onNewError(currentErrors - (this.lastErrorCount || 0));
+            this.sounds.play('error');
+            // Spawn extra error enemies
+            this.spawnErrorEnemy();
+        }
+        this.lastErrorCount = currentErrors;
+
+        // Get language for tower color customization
+        const lang = this.getTaskLanguage(task);
+
         // Each tool creates a tower in the pending queue
         this.pendingTowers.push({
             tool: task.tool,
-            timestamp: Date.now()
+            timestamp: Date.now(),
+            language: lang
         });
+    }
+
+    // Extract language from task
+    getTaskLanguage(task) {
+        const filePath = task.eventData?.tool_input?.file_path ||
+                        task.eventData?.tool_input?.path || '';
+        const ext = filePath.split('.').pop()?.toLowerCase();
+        const extToLang = {
+            'js': 'javascript', 'ts': 'typescript', 'py': 'python',
+            'java': 'java', 'go': 'go', 'rs': 'rust', 'c': 'c', 'cpp': 'cpp',
+            'rb': 'ruby', 'php': 'php', 'swift': 'swift', 'kt': 'kotlin',
+            'html': 'html', 'css': 'css', 'json': 'json', 'sh': 'shell'
+        };
+        return extToLang[ext] || null;
+    }
+
+    spawnErrorEnemy() {
+        // Spawn a special error enemy
+        if (this.path && this.path.length > 0) {
+            const startPoint = this.path[0];
+            this.enemies.push({
+                x: startPoint.x,
+                y: startPoint.y,
+                pathIndex: 0,
+                type: 'error',
+                health: 150 + this.wave * 30,
+                maxHealth: 150 + this.wave * 30,
+                speed: 0.8,
+                reward: 50,
+                color: '#ff0000',
+                isError: true
+            });
+            this.sounds.play('bossSpawn');
+        }
     }
 
     processTaskQueue() {

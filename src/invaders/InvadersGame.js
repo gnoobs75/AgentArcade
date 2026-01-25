@@ -2,6 +2,7 @@
 // Errors appear as red bugs, tasks as colored invaders based on tool type
 
 import { BaseGame } from '../shared/BaseGame.js';
+import { VisualEffectsManager } from '../shared/VisualEffectsManager.js';
 
 export class InvadersGame extends BaseGame {
     constructor(canvas, ctx) {
@@ -52,6 +53,13 @@ export class InvadersGame extends BaseGame {
         this.stars = this.generateStars(100);
         this.explosions = [];
 
+        // Enhanced visual effects manager
+        this.vfx = new VisualEffectsManager(ctx, canvas, {
+            theme: 'arcade',
+            maxParticles: 150,
+            enableDecals: false
+        });
+
         // Scoring
         this.wave = 1;
         this.bugsDestroyed = 0;
@@ -62,6 +70,15 @@ export class InvadersGame extends BaseGame {
         // Grid movement timing
         this.moveTimer = 0;
         this.moveInterval = 800;
+
+        // Enhanced telemetry tracking
+        this.lastErrorCount = 0;
+        this.comboKills = 0;
+        this.comboTimer = 0;
+        this.comboTimeout = 2000; // 2 seconds to chain kills
+
+        // Ambient sound state
+        this.ambientPlaying = false;
     }
 
     generateStars(count) {
@@ -119,6 +136,15 @@ export class InvadersGame extends BaseGame {
         super.start();
         this.initInvaders();
         this.sounds.init();
+        // Start ambient sound in full mode
+        if (this.soundMode === 'full') {
+            this.sounds.startAmbient();
+        }
+    }
+
+    stop() {
+        super.stop();
+        this.sounds.stopAmbient();
     }
 
     initInvaders() {
@@ -149,6 +175,14 @@ export class InvadersGame extends BaseGame {
     queueTask(task) {
         super.queueTask(task);
         this.pendingTasks.push(task);
+
+        // Check for new errors
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+            this.sounds.play('error');
+        }
+        this.lastErrorCount = currentErrors;
     }
 
     processTasks() {
@@ -163,10 +197,19 @@ export class InvadersGame extends BaseGame {
                 deadInvader.alive = true;
                 deadInvader.tool = task.tool;
                 deadInvader.task = task;
-                deadInvader.isError = task.eventData?.sessionMetrics?.errorCount > 0;
-                deadInvader.color = this.getToolColor(task.tool);
+                deadInvader.isError = task.eventData?.sessionMetrics?.errorCount > this.lastErrorCount;
+
+                // Use language color if available, otherwise tool color
+                const lang = this.getTaskLanguage(task);
+                if (lang) {
+                    deadInvader.color = this.getLanguageColor(lang);
+                    deadInvader.language = lang;
+                } else {
+                    deadInvader.color = this.getToolColor(task.tool);
+                }
 
                 this.spawnParticles(deadInvader.x, deadInvader.y, deadInvader.color, 5);
+                this.sounds.play('spawn');
             } else {
                 // Spawn UFO for extra tasks
                 if (!this.ufo) {
@@ -176,7 +219,42 @@ export class InvadersGame extends BaseGame {
         }
     }
 
+    // Extract language from task's file path
+    getTaskLanguage(task) {
+        const filePath = task.eventData?.tool_input?.file_path ||
+                        task.eventData?.tool_input?.path ||
+                        '';
+        const ext = filePath.split('.').pop()?.toLowerCase();
+        const extToLang = {
+            'js': 'javascript', 'jsx': 'javascript', 'mjs': 'javascript',
+            'ts': 'typescript', 'tsx': 'typescript',
+            'py': 'python', 'pyw': 'python',
+            'java': 'java', 'go': 'go', 'rs': 'rust',
+            'c': 'c', 'h': 'c', 'cpp': 'cpp', 'hpp': 'cpp',
+            'cs': 'csharp', 'rb': 'ruby', 'php': 'php',
+            'swift': 'swift', 'kt': 'kotlin',
+            'html': 'html', 'css': 'css', 'scss': 'css',
+            'json': 'json', 'yaml': 'yaml', 'yml': 'yaml',
+            'md': 'markdown', 'sh': 'shell', 'bash': 'shell',
+            'sql': 'sql'
+        };
+        return extToLang[ext] || null;
+    }
+
     spawnUFO(task) {
+        // Determine color from language or tool
+        let ufoColor = '#ff00ff';
+        let language = null;
+
+        if (task) {
+            language = this.getTaskLanguage(task);
+            if (language) {
+                ufoColor = this.getLanguageColor(language);
+            } else {
+                ufoColor = this.getToolColor(task.tool);
+            }
+        }
+
         this.ufo = {
             x: -60,
             y: 30,
@@ -186,7 +264,8 @@ export class InvadersGame extends BaseGame {
             direction: 1,
             tool: task?.tool,
             task: task,
-            color: task ? this.getToolColor(task.tool) : '#ff00ff',
+            color: ufoColor,
+            language: language,
             points: 100
         };
         this.sounds.play('ufo');
@@ -499,8 +578,24 @@ export class InvadersGame extends BaseGame {
 
     invaderDestroyed(inv) {
         this.bugsDestroyed++;
-        this.score += inv.points * this.wave;
         this.metrics.tasksCompleted++;
+
+        // Combo tracking
+        const now = Date.now();
+        if (now - this.comboTimer < this.comboTimeout) {
+            this.comboKills++;
+        } else {
+            this.comboKills = 1;
+        }
+        this.comboTimer = now;
+
+        // Calculate score with combo multiplier
+        let pointsEarned = inv.points * this.wave;
+        if (this.comboKills >= 3) {
+            const comboMultiplier = Math.min(this.comboKills, 10);
+            pointsEarned *= comboMultiplier;
+        }
+        this.score += pointsEarned;
 
         // Create explosion
         this.explosions.push({
@@ -511,23 +606,41 @@ export class InvadersGame extends BaseGame {
             alpha: 1
         });
 
+        // More particles for combos
+        const particleCount = this.comboKills >= 3 ? 25 : 15;
         this.spawnParticles(
             inv.x + inv.width / 2,
             inv.y + inv.height / 2,
             inv.color || '#00ff00',
-            15
+            particleCount
         );
 
-        // Show points
+        // Show points with combo indicator
+        let pointsText = `+${pointsEarned}`;
+        if (this.comboKills >= 3) {
+            pointsText += ` x${this.comboKills}`;
+            this.sounds.play('combo');
+            // Screen shake for big combos
+            if (this.comboKills >= 5) {
+                this.triggerScreenShake(0.3);
+            }
+        }
+
         this.addFloatingText(
             inv.x + inv.width / 2,
             inv.y,
-            `+${inv.points * this.wave}`,
-            inv.color || '#00ff00',
-            { size: 12 }
+            pointsText,
+            this.comboKills >= 3 ? '#ffff00' : (inv.color || '#00ff00'),
+            { size: this.comboKills >= 3 ? 14 : 12 }
         );
 
-        this.sounds.play('explosion');
+        // Play appropriate sound
+        if (inv.isError) {
+            this.sounds.play('errorKill');
+        } else {
+            this.sounds.play('explosion');
+        }
+
         this.emit('invaderDestroyed', inv);
     }
 
@@ -719,11 +832,17 @@ export class InvadersGame extends BaseGame {
                 ctx.fillText(this.getToolIcon(inv.tool), x + w / 2, y + h + 12);
             }
 
-            // Error indicator
+            // Error indicator with pulsing glow
             if (inv.isError) {
-                ctx.strokeStyle = '#ff0000';
-                ctx.lineWidth = 2;
-                ctx.strokeRect(x - 2, y - 2, w + 4, h + 4);
+                this.drawErrorGlow(inv);
+            }
+
+            // Language indicator (small colored dot)
+            if (inv.language) {
+                ctx.fillStyle = this.getLanguageColor(inv.language);
+                ctx.beginPath();
+                ctx.arc(x + w - 4, y + 4, 3, 0, Math.PI * 2);
+                ctx.fill();
             }
         });
     }
@@ -973,25 +1092,93 @@ export class InvadersGame extends BaseGame {
         ctx.textAlign = 'right';
         ctx.fillText(`BUGS: ${this.bugsDestroyed}`, this.width - 20, 30);
 
-        // Token metrics (if available)
-        if (this.metrics.tokens.total > 0) {
-            ctx.fillStyle = '#888';
-            ctx.font = '10px "JetBrains Mono", monospace';
-            ctx.textAlign = 'left';
-            ctx.fillText(`TOKENS: ${this.formatNumber(this.metrics.tokens.total)}`, 20, this.height - 15);
-            ctx.textAlign = 'right';
-            ctx.fillText(`COST: ${this.formatCost(this.metrics.cost)}`, this.width - 20, this.height - 15);
+        // Combo indicator
+        if (this.comboKills >= 3) {
+            const comboAlpha = Math.min(1, (Date.now() - this.comboTimer) / this.comboTimeout);
+            ctx.globalAlpha = 1 - comboAlpha * 0.5;
+            ctx.fillStyle = '#ffff00';
+            ctx.font = '12px "Press Start 2P", monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText(`${this.comboKills}x COMBO!`, this.width / 2, 55);
+            ctx.globalAlpha = 1;
         }
+
+        // Error indicator
+        if (this.metrics.errorCount > 0) {
+            ctx.fillStyle = '#ff4444';
+            ctx.font = '10px "Press Start 2P", monospace';
+            ctx.textAlign = 'left';
+            ctx.fillText(`⚠ ERRORS: ${this.metrics.errorCount}`, 20, 50);
+        }
+
+        // Bottom telemetry bar
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+        ctx.fillRect(0, this.height - 28, this.width, 28);
+
+        ctx.font = '9px "JetBrains Mono", monospace';
+        let x = 15;
+
+        // Tokens
+        ctx.fillStyle = '#4488ff';
+        ctx.textAlign = 'left';
+        ctx.fillText(`IN:${this.formatNumber(this.metrics.tokens.input)}`, x, this.height - 10);
+        x += 70;
+
+        ctx.fillStyle = '#ff8844';
+        ctx.fillText(`OUT:${this.formatNumber(this.metrics.tokens.output)}`, x, this.height - 10);
+        x += 75;
+
+        // Cost
+        ctx.fillStyle = '#ffcc00';
+        ctx.fillText(`$${this.metrics.cost.toFixed(3)}`, x, this.height - 10);
+        x += 65;
+
+        // Cache efficiency
+        if (this.metrics.cacheEfficiency > 0) {
+            ctx.fillStyle = '#44ff88';
+            ctx.fillText(`CACHE:${this.metrics.cacheEfficiency}%`, x, this.height - 10);
+        }
+
+        // Dominant language (right side)
+        const dominantLang = this.getDominantLanguage();
+        if (dominantLang) {
+            ctx.fillStyle = this.getLanguageColor(dominantLang);
+            ctx.textAlign = 'right';
+            ctx.fillText(dominantLang.toUpperCase(), this.width - 15, this.height - 10);
+        }
+
+        // Render full telemetry HUD if toggled
+        this.renderTelemetryHUD('top-right');
+
+        // Error overlay effect
+        this.renderErrorOverlay();
+    }
+
+    // Draw error invaders with enhanced glow effect
+    drawErrorGlow(inv) {
+        const ctx = this.ctx;
+        const pulse = Math.sin(Date.now() / 100) * 0.3 + 0.7;
+
+        ctx.save();
+        ctx.shadowColor = '#ff0000';
+        ctx.shadowBlur = 15 * pulse;
+        ctx.strokeStyle = `rgba(255, 0, 0, ${pulse})`;
+        ctx.lineWidth = 2;
+        ctx.strokeRect(inv.x - 3, inv.y - 3, inv.width + 6, inv.height + 6);
+        ctx.restore();
     }
 }
 
-// Sound manager for Space Invaders
+// Sound manager for Space Invaders - Enhanced with more sounds
 class InvadersSoundManager {
     constructor() {
         this.audioContext = null;
         this.initialized = false;
         this.enabled = true;
         this.volume = 0.3;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
+        this.ambientOsc = null;
+        this.ambientGain = null;
     }
 
     init() {
@@ -1005,8 +1192,25 @@ class InvadersSoundManager {
         }
     }
 
+    setMode(mode) {
+        this.mode = mode;
+        if (mode === 'mute') {
+            this.stopAmbient();
+        }
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            const importantSounds = ['levelUp', 'gameOver', 'error', 'combo', 'errorKill'];
+            return importantSounds.includes(soundType);
+        }
+        return true;
+    }
+
     play(sound) {
         if (!this.enabled || !this.initialized) return;
+        if (!this.shouldPlay(sound)) return;
 
         const ctx = this.audioContext;
         const now = ctx.currentTime;
@@ -1048,6 +1252,85 @@ class InvadersSoundManager {
                     setTimeout(() => this.playTone(freq, 0.2, 'sawtooth', 0.3), i * 150);
                 });
                 break;
+
+            // New sounds
+            case 'spawn':
+                this.playTone(600, 0.08, 'sine', 0.15);
+                this.playTone(800, 0.08, 'sine', 0.1);
+                break;
+
+            case 'error':
+                // Alarm-like sound for errors
+                this.playAlarm();
+                break;
+
+            case 'errorKill':
+                // Satisfying crunch for killing error bugs
+                this.playNoise(0.2, 1500, 200);
+                this.playTone(300, 0.15, 'square', 0.25);
+                break;
+
+            case 'combo':
+                // Ascending fanfare for combos
+                [440, 554, 659, 880].forEach((freq, i) => {
+                    setTimeout(() => this.playTone(freq, 0.1, 'sine', 0.2), i * 50);
+                });
+                break;
+        }
+    }
+
+    playAlarm() {
+        const ctx = this.audioContext;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(800, ctx.currentTime);
+        osc.frequency.setValueAtTime(600, ctx.currentTime + 0.1);
+        osc.frequency.setValueAtTime(800, ctx.currentTime + 0.2);
+        osc.frequency.setValueAtTime(600, ctx.currentTime + 0.3);
+
+        gain.gain.setValueAtTime(this.volume * 0.3, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.4);
+
+        osc.start(ctx.currentTime);
+        osc.stop(ctx.currentTime + 0.4);
+    }
+
+    startAmbient() {
+        if (!this.enabled || !this.initialized || this.mode !== 'full') return;
+        if (this.ambientOsc) return;
+
+        const ctx = this.audioContext;
+
+        // Low humming ambient sound
+        this.ambientOsc = ctx.createOscillator();
+        this.ambientGain = ctx.createGain();
+        const filter = ctx.createBiquadFilter();
+
+        this.ambientOsc.connect(filter);
+        filter.connect(this.ambientGain);
+        this.ambientGain.connect(ctx.destination);
+
+        this.ambientOsc.type = 'sawtooth';
+        this.ambientOsc.frequency.setValueAtTime(55, ctx.currentTime);
+
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(200, ctx.currentTime);
+
+        this.ambientGain.gain.setValueAtTime(this.volume * 0.05, ctx.currentTime);
+
+        this.ambientOsc.start();
+    }
+
+    stopAmbient() {
+        if (this.ambientOsc) {
+            this.ambientOsc.stop();
+            this.ambientOsc = null;
+            this.ambientGain = null;
         }
     }
 

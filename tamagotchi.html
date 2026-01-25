@@ -224,6 +224,29 @@
             color: #9bbc0f;
         }
 
+        .footer-controls {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .footer-btn {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 8px;
+            padding: 10px 15px;
+            background: rgba(155, 188, 15, 0.1);
+            border: 2px solid #9bbc0f;
+            color: #9bbc0f;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .footer-btn:hover {
+            background: rgba(155, 188, 15, 0.2);
+        }
+
         /* Scanlines effect */
         .screen-bezel::after {
             content: '';
@@ -280,6 +303,11 @@
         <div class="controls">
             <button class="control-btn" id="renameBtn" title="Rename Pet">NAME</button>
             <button class="control-btn" id="connectBtn" title="Reconnect">LINK</button>
+        </div>
+
+        <div class="footer-controls">
+            <button class="footer-btn" id="demoBtn">DEMO</button>
+            <button class="footer-btn" id="metricsBtn">📊 STATS</button>
         </div>
 
         <div class="status-bar">

@@ -2,6 +2,7 @@
 // Watch as Claude's coding activity builds a structure block by block
 
 import { BaseGame } from '../shared/BaseGame.js';
+import { VisualEffectsManager } from '../shared/VisualEffectsManager.js';
 
 export class TetrisGame extends BaseGame {
     constructor(canvas, ctx) {
@@ -48,6 +49,13 @@ export class TetrisGame extends BaseGame {
         // Sound manager
         this.sounds = new TetrisSoundManager();
 
+        // Visual effects manager
+        this.vfx = new VisualEffectsManager(ctx, canvas, {
+            theme: 'arcade',
+            maxParticles: 200,
+            enableDecals: false
+        });
+
         // Tetromino definitions (classic shapes)
         this.tetrominoes = {
             I: { shape: [[1,1,1,1]], color: '#00ffff' },
@@ -75,6 +83,11 @@ export class TetrisGame extends BaseGame {
 
         // Statistics
         this.pieceStats = { I: 0, O: 0, T: 0, S: 0, Z: 0, J: 0, L: 0 };
+
+        // Enhanced telemetry tracking
+        this.lastErrorCount = 0;
+        this.comboCount = 0;
+        this.backToBackTetris = false;
     }
 
     createBoard() {
@@ -99,16 +112,58 @@ export class TetrisGame extends BaseGame {
     queueTask(task) {
         super.queueTask(task);
 
+        // Check for new errors
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+            this.sounds.play('error');
+        }
+        this.lastErrorCount = currentErrors;
+
         // Convert task to piece
         const tetrominoType = this.toolToTetromino[task.tool] ||
             ['I', 'O', 'T', 'S', 'Z', 'J', 'L'][Math.floor(Math.random() * 7)];
+
+        // Determine color from language or tool
+        let pieceColor = this.getToolColor(task.tool);
+        const lang = this.getTaskLanguage(task);
+        if (lang) {
+            pieceColor = this.getLanguageColor(lang);
+        }
+
+        // Error pieces are red-tinted
+        const isError = currentErrors > this.lastErrorCount;
 
         this.pieceQueue.push({
             type: tetrominoType,
             tool: task.tool,
             task: task,
-            color: this.getToolColor(task.tool)
+            color: isError ? '#ff4444' : pieceColor,
+            language: lang,
+            isError: isError
         });
+    }
+
+    // Extract language from task's file path
+    getTaskLanguage(task) {
+        const filePath = task.eventData?.tool_input?.file_path ||
+                        task.eventData?.tool_input?.path ||
+                        '';
+        const ext = filePath.split('.').pop()?.toLowerCase();
+        const extToLang = {
+            'js': 'javascript', 'jsx': 'javascript', 'mjs': 'javascript',
+            'ts': 'typescript', 'tsx': 'typescript',
+            'py': 'python', 'pyw': 'python',
+            'java': 'java', 'go': 'go', 'rs': 'rust',
+            'c': 'c', 'h': 'c', 'cpp': 'cpp', 'hpp': 'cpp',
+            'cs': 'csharp', 'rb': 'ruby', 'php': 'php',
+            'swift': 'swift', 'kt': 'kotlin',
+            'html': 'html', 'css': 'css', 'scss': 'css',
+            'json': 'json', 'yaml': 'yaml', 'yml': 'yaml',
+            'md': 'markdown', 'sh': 'shell', 'bash': 'shell',
+            'sql': 'sql'
+        };
+        return extToLang[ext] || null;
     }
 
     spawnNextPiece() {
@@ -195,6 +250,9 @@ export class TetrisGame extends BaseGame {
             this.dropTimer = 0;
             this.movePiece(0, 1);
         }
+
+        // Update visual effects
+        this.vfx.update(deltaTime);
     }
 
     movePiece(dx, dy) {
@@ -402,8 +460,21 @@ export class TetrisGame extends BaseGame {
                     '#00ffff',
                     { size: 24 }
                 );
+                // Massive VFX for tetris!
+                this.vfx.flash('#00ffff', 0.4, 300);
+                this.vfx.shake(12);
+                this.vfx.spawnFireworks(this.gridX + this.cols * this.cellSize / 2, this.gridY + completedLines[1] * this.cellSize, 8);
             } else {
                 this.sounds.play('clear');
+                // Normal line clear VFX
+                for (const line of completedLines) {
+                    this.vfx.spawn('explosion',
+                        this.gridX + this.cols * this.cellSize / 2,
+                        this.gridY + line * this.cellSize + this.cellSize / 2,
+                        { count: 15 }
+                    );
+                }
+                this.vfx.shake(3 * completedLines.length);
             }
         }
     }
@@ -459,7 +530,27 @@ export class TetrisGame extends BaseGame {
     gameOver() {
         this.isRunning = false;
         this.sounds.play('gameOver');
-        this.triggerScreenFlash('#ff0000', 0.5, 500);
+        this.vfx.flash('#ff0000', 0.6, 500);
+        this.vfx.shake(15);
+
+        // Dramatic game over explosion
+        for (let i = 0; i < 5; i++) {
+            setTimeout(() => {
+                this.vfx.spawn('explosion',
+                    this.gridX + Math.random() * this.cols * this.cellSize,
+                    this.gridY + Math.random() * this.rows * this.cellSize,
+                    { count: 20 }
+                );
+            }, i * 100);
+        }
+
+        this.addFloatingText(
+            this.gridX + this.cols * this.cellSize / 2,
+            this.gridY + this.rows * this.cellSize / 2,
+            'GAME OVER',
+            '#ff0000',
+            { size: 28 }
+        );
 
         // Auto restart after delay
         setTimeout(() => {
@@ -498,7 +589,9 @@ export class TetrisGame extends BaseGame {
         // Draw particles and effects
         this.renderParticles();
         this.renderFloatingTexts();
-        this.renderScreenFlash();
+
+        // Render VFX
+        this.vfx.render();
 
         ctx.restore();
     }
@@ -770,13 +863,14 @@ export class TetrisGame extends BaseGame {
     }
 }
 
-// Sound manager for Tetris
+// Sound manager for Tetris - Enhanced with more sounds
 class TetrisSoundManager {
     constructor() {
         this.audioContext = null;
         this.initialized = false;
         this.enabled = true;
         this.volume = 0.3;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -790,8 +884,22 @@ class TetrisSoundManager {
         }
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            const importantSounds = ['tetris', 'levelUp', 'gameOver', 'error', 'combo'];
+            return importantSounds.includes(soundType);
+        }
+        return true;
+    }
+
     play(sound) {
         if (!this.enabled || !this.initialized) return;
+        if (!this.shouldPlay(sound)) return;
 
         switch (sound) {
             case 'move':
@@ -827,6 +935,32 @@ class TetrisSoundManager {
                 [400, 350, 300, 250, 200].forEach((freq, i) => {
                     setTimeout(() => this.playTone(freq, 0.25, 'sawtooth', 0.3), i * 150);
                 });
+                break;
+
+            // New enhanced sounds
+            case 'error':
+                // Warning beep for errors
+                this.playTone(200, 0.1, 'square', 0.3);
+                setTimeout(() => this.playTone(150, 0.15, 'square', 0.25), 120);
+                break;
+
+            case 'combo':
+                // Ascending combo sound
+                [660, 880, 1100].forEach((freq, i) => {
+                    setTimeout(() => this.playTone(freq, 0.1, 'sine', 0.25), i * 60);
+                });
+                break;
+
+            case 'backToBack':
+                // Special back-to-back tetris fanfare
+                [523, 659, 784, 1047, 1319].forEach((freq, i) => {
+                    setTimeout(() => this.playTone(freq, 0.15, 'sine', 0.3), i * 70);
+                });
+                break;
+
+            case 'spawn':
+                // Subtle piece spawn sound
+                this.playTone(440, 0.05, 'sine', 0.1);
                 break;
         }
     }

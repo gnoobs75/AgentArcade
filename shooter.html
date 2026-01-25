@@ -212,6 +212,49 @@
         }
 
         .game-notification.fade-out { opacity: 0; transition: opacity 0.3s; }
+
+        #footer {
+            display: flex;
+            gap: 15px;
+            margin-top: 15px;
+        }
+
+        #footer button {
+            font-family: 'Press Start 2P', monospace;
+            font-size: 10px;
+            padding: 12px 20px;
+            border: 2px solid #00ccff;
+            background: rgba(0, 204, 255, 0.1);
+            color: #00ccff;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        #footer button:hover {
+            background: rgba(0, 204, 255, 0.3);
+            transform: scale(1.05);
+            box-shadow: 0 0 15px #00ccff44;
+        }
+
+        #metrics-row {
+            display: flex;
+            gap: 20px;
+            margin-top: 15px;
+            width: 100%;
+            max-width: 700px;
+        }
+
+        #metrics-row.hidden { display: none; }
+
+        #token-dashboard-container,
+        #timeline-container {
+            flex: 1;
+            background: rgba(0, 0, 0, 0.5);
+            border: 2px solid #00ccff44;
+            border-radius: 10px;
+            padding: 15px;
+        }
     </style>
 </head>
 <body>
@@ -264,6 +307,17 @@
             <span class="control-hint"><kbd>M</kbd> Sound</span>
             <span class="control-hint"><kbd>SPACE</kbd> Pause</span>
             <span class="control-hint"><kbd>ESC</kbd> Exit</span>
+        </div>
+
+        <div id="metrics-row" class="hidden">
+            <div id="token-dashboard-container"></div>
+            <div id="timeline-container"></div>
+        </div>
+
+        <div id="footer">
+            <button id="connectBtn">CONNECT LIVE</button>
+            <button id="demoBtn">DEMO MODE</button>
+            <button id="metricsBtn">📊 METRICS</button>
         </div>
     </div>
 

@@ -1,15 +1,13 @@
 // Agent Tapper - Main Entry Point
+// Updated to use shared DemoMode, GameUI, and GameConnector classes
 import { Game } from './game/Game.js';
-import { AgentConnector } from './api/AgentConnector.js';
-import { DemoMode } from './api/DemoMode.js';
-import { LiveConnector } from './api/LiveConnector.js';
+import { DemoMode } from './shared/DemoMode.js';
+import { GameUI } from './shared/GameUI.js';
+import { GameConnector } from './shared/GameConnector.js';
 import { UIManager } from './ui/UIManager.js';
 import { Dashboard } from './ui/Dashboard.js';
 import { TavernConfig } from './tavern/TavernConfig.js';
 import { ControlPanel } from './tavern/ControlPanel.js';
-import { TokenDashboard } from './ui/components/TokenDashboard.js';
-import { GamificationPanel } from './ui/components/GamificationPanel.js';
-import { Timeline } from './ui/components/Timeline.js';
 
 class AgentTapper {
     constructor() {
@@ -21,11 +19,34 @@ class AgentTapper {
 
         // Initialize game with config
         this.game = new Game(this.canvas, this.ctx, this.tavernConfig);
-        this.ui = new UIManager();
+        this.uiManager = new UIManager();
         this.dashboard = new Dashboard();
-        this.agentConnector = new AgentConnector(this.game);
-        this.liveConnector = new LiveConnector(this.game, this.ui, this.dashboard);
-        this.demoMode = new DemoMode(this.game);
+
+        // Use shared GameUI for telemetry display and repository tracking
+        this.gameUI = new GameUI(this.game, {
+            showRepositories: true,
+            showTokenDashboard: true,
+            showTimeline: true,
+            showGamification: true,
+            theme: 'retro'
+        });
+
+        // Use shared GameConnector for live WebSocket connection
+        this.gameConnector = new GameConnector(this.game, {
+            wsUrl: 'ws://localhost:8765/game',
+            maxReconnectAttempts: 10,
+            reconnectDelay: 2000
+        });
+
+        // Use shared DemoMode for demonstration
+        this.demoMode = new DemoMode(this.game, {
+            waveEnabled: true,
+            projectCount: 6,
+            gitCommandFrequency: 0.2,
+            errorFrequency: 0.05,
+            baseSpawnDelay: 2000,
+            minSpawnDelay: 500
+        });
 
         // Initialize control panel
         this.controlPanel = new ControlPanel(this.tavernConfig, (effect) => {
@@ -34,12 +55,9 @@ class AgentTapper {
 
         this.isRunning = false;
         this.mode = 'idle'; // 'idle', 'demo', 'connected', 'live'
-        this.metricsVisible = false;
-
-        // Initialize enhanced components
-        this.initEnhancedComponents();
 
         this.setupEventListeners();
+        this.setupConnectorCallbacks();
         this.showTitleScreen();
 
         // Auto-connect to live server if available
@@ -56,17 +74,63 @@ class AgentTapper {
         document.addEventListener('keydown', (e) => this.handleKeyDown(e));
         document.addEventListener('keyup', (e) => this.handleKeyUp(e));
 
-        // Game events - use Dashboard for task logging
-        this.game.on('taskCompleted', (task) => this.logTaskToDashboard(task, 'completed'));
-        this.game.on('taskFailed', (task) => this.logTaskToDashboard(task, 'failed'));
-        this.game.on('taskStarted', (task) => this.logTaskToDashboard(task, 'in_progress'));
-        this.game.on('scoreChanged', (score) => this.ui.updateScore(score));
-        this.game.on('levelChanged', (level) => this.ui.updateLevel(level));
+        // Game events - use Dashboard for task logging and GameUI for telemetry
+        this.game.on('taskCompleted', (task) => this.onTaskEvent(task, 'completed'));
+        this.game.on('taskFailed', (task) => this.onTaskEvent(task, 'failed'));
+        this.game.on('taskStarted', (task) => this.onTaskEvent(task, 'in_progress'));
+        this.game.on('scoreChanged', (score) => this.uiManager.updateScore(score));
+        this.game.on('levelChanged', (level) => this.uiManager.updateLevel(level));
         this.game.on('gameOver', () => this.handleGameOver());
     }
 
-    logTaskToDashboard(task, status) {
-        // Add task to dashboard task log with proper entry rendering
+    setupConnectorCallbacks() {
+        // Listen for connector events
+        this.gameConnector.onEvent('connected', () => {
+            this.gameUI.showNotification('Connected to live agent feed!', 'success');
+        });
+
+        this.gameConnector.onEvent('disconnected', () => {
+            this.gameUI.showNotification('Disconnected from server', 'warning');
+        });
+
+        this.gameConnector.onEvent('reconnecting', (attempt) => {
+            this.gameUI.showNotification(`Reconnecting... (${attempt})`, 'info');
+        });
+
+        this.gameConnector.onEvent('tool', ({ task, event }) => {
+            // Update GameUI with session metrics if available
+            if (event.globalMetrics) {
+                this.gameUI.updateSessionMetrics(event.sessionMetrics, event.globalMetrics);
+            }
+
+            // Track the event in Dashboard
+            if (this.dashboard) {
+                this.dashboard.trackTool(event);
+            }
+        });
+
+        this.gameConnector.onEvent('achievement', (data) => {
+            this.gameUI.showNotification(`Achievement: ${data.name}`, 'success');
+            if (this.gameUI.gamificationPanel) {
+                this.gameUI.gamificationPanel.showNotification('achievement', data);
+            }
+        });
+
+        this.gameConnector.onEvent('scoring', (data) => {
+            // Update game score from server
+            if (data.scoring) {
+                this.game.score = data.scoring.score || this.game.score;
+            }
+        });
+
+        this.gameConnector.onEvent('git', (data) => {
+            // Handle git events - trigger shields if supported
+            this.gameUI.showNotification(`Git: ${data.gitType}`, 'info');
+        });
+    }
+
+    onTaskEvent(task, status) {
+        // Log to Dashboard task log
         const taskLog = document.getElementById('task-log');
         if (taskLog && this.dashboard) {
             const taskEntry = {
@@ -84,33 +148,19 @@ class AgentTapper {
             }
         }
 
-        // Add to timeline
-        if (this.timeline) {
-            this.timeline.addEvent({
-                tool: task?.tool,
-                task: task,
-                status: status,
-                timestamp: Date.now()
-            });
-        }
+        // Track via GameUI for telemetry and repository metrics
+        this.gameUI.logEvent(task, status);
 
-        // Update token dashboard if metrics available
-        if (this.tokenDashboard && task?.sessionMetrics) {
-            this.tokenDashboard.update({
-                inputTokens: task.sessionMetrics.inputTokens || 0,
-                outputTokens: task.sessionMetrics.outputTokens || 0,
-                cacheReadTokens: task.sessionMetrics.cacheReadTokens || 0,
+        // Update token dashboard if metrics available (from demo mode)
+        if (task?.sessionMetrics && this.gameUI.tokenDashboard) {
+            this.gameUI.tokenDashboard.update({
+                inputTokens: task.sessionMetrics.totalInputTokens || 0,
+                outputTokens: task.sessionMetrics.totalOutputTokens || 0,
+                cacheReadTokens: task.sessionMetrics.totalCacheReadTokens || 0,
                 totalTokens: task.sessionMetrics.totalTokens || 0,
                 estimatedCostUsd: task.sessionMetrics.estimatedCostUsd || 0,
                 durationMs: task.sessionMetrics.durationMs || 0
             });
-        }
-
-        // Periodically refresh gamification state
-        if (this._taskCount === undefined) this._taskCount = 0;
-        this._taskCount++;
-        if (this._taskCount % 10 === 0) {
-            this.fetchGameState();
         }
     }
 
@@ -175,148 +225,6 @@ class AgentTapper {
         }
     }
 
-    initEnhancedComponents() {
-        // Add component styles to page
-        const styleEl = document.createElement('style');
-        styleEl.textContent = `
-            ${TokenDashboard.getStyles()}
-            ${GamificationPanel.getStyles()}
-            ${Timeline.getStyles()}
-
-            #metrics-row {
-                display: flex;
-                gap: 15px;
-                padding: 15px;
-                background: rgba(0, 0, 0, 0.5);
-                margin: 10px 0;
-            }
-
-            #metrics-row.hidden {
-                display: none;
-            }
-
-            #token-dashboard-container {
-                flex: 1;
-                max-width: 350px;
-            }
-
-            #timeline-container {
-                flex: 2;
-            }
-
-            #gamification-container {
-                margin-top: 15px;
-                padding-top: 15px;
-                border-top: 1px solid #333;
-            }
-
-            #gamification-container.hidden {
-                display: none;
-            }
-
-            #gamification-container h4 {
-                color: #ff8800;
-                font-size: 10px;
-                margin-bottom: 10px;
-            }
-
-            .panel-section {
-                margin-top: 10px;
-            }
-        `;
-        document.head.appendChild(styleEl);
-
-        // Initialize TokenDashboard
-        const tokenContainer = document.getElementById('token-dashboard-container');
-        if (tokenContainer) {
-            this.tokenDashboard = new TokenDashboard(tokenContainer);
-        }
-
-        // Initialize Timeline
-        const timelineContainer = document.getElementById('timeline-container');
-        if (timelineContainer) {
-            this.timeline = new Timeline(timelineContainer);
-        }
-
-        // Initialize GamificationPanel
-        const gamificationContainer = document.getElementById('gamification-panel');
-        if (gamificationContainer) {
-            this.gamificationPanel = new GamificationPanel(gamificationContainer);
-        }
-
-        // Setup metrics button
-        const metricsBtn = document.getElementById('metricsBtn');
-        if (metricsBtn) {
-            metricsBtn.addEventListener('click', () => this.toggleMetricsPanel());
-        }
-
-        // Fetch initial game state
-        this.fetchGameState();
-    }
-
-    async fetchGameState() {
-        try {
-            const response = await fetch('http://localhost:3001/gamestate');
-            if (response.ok) {
-                const state = await response.json();
-
-                // Update gamification panel
-                if (this.gamificationPanel) {
-                    this.gamificationPanel.update({
-                        score: state.scoring?.score || 0,
-                        highScore: state.scoring?.highScore || 0,
-                        combo: state.scoring?.combo || 0,
-                        multiplier: state.scoring?.multiplier || 1,
-                        streak: state.scoring?.streak || 0,
-                        achievements: state.achievements,
-                        challenges: state.challenges
-                    });
-                }
-
-                // Update token dashboard
-                if (this.tokenDashboard && state.metrics) {
-                    this.tokenDashboard.update({
-                        inputTokens: state.metrics.totalInputTokens || 0,
-                        outputTokens: state.metrics.totalOutputTokens || 0,
-                        cacheReadTokens: state.metrics.totalCacheReadTokens || 0,
-                        totalTokens: state.metrics.totalTokens || 0,
-                        estimatedCostUsd: state.metrics.totalCostUsd || 0,
-                        durationMs: state.metrics.totalDurationMs || 0
-                    });
-                }
-            }
-        } catch (e) {
-            // Server not available
-        }
-    }
-
-    toggleMetricsPanel() {
-        this.metricsVisible = !this.metricsVisible;
-
-        // Toggle metrics row
-        const metricsRow = document.getElementById('metrics-row');
-        if (metricsRow) {
-            metricsRow.classList.toggle('hidden', !this.metricsVisible);
-        }
-
-        // Toggle gamification panel
-        const gamificationContainer = document.getElementById('gamification-container');
-        if (gamificationContainer) {
-            gamificationContainer.classList.toggle('hidden', !this.metricsVisible);
-        }
-
-        // Refresh game state when showing
-        if (this.metricsVisible) {
-            this.fetchGameState();
-        }
-
-        // Update button text
-        const btn = document.getElementById('metricsBtn');
-        if (btn) {
-            btn.textContent = this.metricsVisible ? '📊 HIDE METRICS' : '📊 METRICS';
-        }
-    }
-
     showTitleScreen() {
         const theme = this.tavernConfig.getTheme();
 
@@ -345,9 +253,9 @@ class AgentTapper {
         this.ctx.fillStyle = '#888';
         this.ctx.font = '8px "Press Start 2P", monospace';
         const instructions = [
-            '↑↓ or W/S  Move between lanes',
+            'W/S or Arrows  Move between lanes',
             'SPACE or D  Serve response',
-            '← or A  Catch results',
+            'A or Left  Catch results',
             '',
             'Press SPACE to start'
         ];
@@ -357,10 +265,10 @@ class AgentTapper {
         });
 
         // Connection status
-        this.ctx.fillStyle = this.liveConnector?.connected ? '#00ff00' : '#666';
+        this.ctx.fillStyle = this.gameConnector?.connected ? '#00ff00' : '#666';
         this.ctx.font = '7px "Press Start 2P", monospace';
         this.ctx.fillText(
-            this.liveConnector?.connected ? '● LIVE CONNECTED' : '○ CLICK CONNECT FOR LIVE MODE',
+            this.gameConnector?.connected ? '* LIVE CONNECTED' : 'o CLICK CONNECT FOR LIVE MODE',
             this.canvas.width / 2,
             460
         );
@@ -411,33 +319,75 @@ class AgentTapper {
         this.mode = 'demo';
         this.isRunning = true;
         this.game.start();
+
+        // Register demo projects via GameUI for repository tracking
+        const demoProjects = [
+            { name: 'AgentArcade', color: '#00ffff' },
+            { name: 'WebApp', color: '#ff00ff' },
+            { name: 'Backend', color: '#00ff88' },
+            { name: 'MobileApp', color: '#ffff00' },
+            { name: 'DevOps', color: '#ff6600' },
+            { name: 'Analytics', color: '#6699ff' }
+        ];
+
+        demoProjects.forEach(project => {
+            this.gameUI.addRepository(project);
+        });
+
         this.demoMode.start();
         this.gameLoop();
-        this.ui.showNotification('Demo Mode - Simulated agent activity', 'info');
+        this.gameUI.showNotification('Demo Mode - Simulated agent activity', 'info');
     }
 
     async tryLiveConnect() {
         try {
-            await this.liveConnector.connect();
-            this.ui.showNotification('Live server detected!', 'success');
+            const serverAvailable = await GameConnector.checkServer();
+            if (serverAvailable) {
+                this.gameUI.showNotification('Live server detected!', 'success');
+            }
         } catch (e) {
             // Server not running, that's fine
         }
     }
 
     async connectLive() {
-        this.ui.showMessage('Connecting to Tapper server...');
+        this.uiManager.showMessage('Connecting to Tapper server...');
         try {
-            await this.liveConnector.connect();
+            await this.gameConnector.connect();
+
+            // Enable live mode on game - no NPC spawning
+            this.game.setLiveMode(true);
+
+            // Fetch initial game state
+            const state = await this.gameConnector.fetchGameState();
+            if (state) {
+                // Update GameUI with initial metrics
+                if (state.metrics) {
+                    this.gameUI.updateSessionMetrics(null, state.metrics);
+                }
+                // Update gamification panel
+                if (state.scoring && this.gameUI.gamificationPanel) {
+                    this.gameUI.gamificationPanel.update({
+                        score: state.scoring.score || 0,
+                        highScore: state.scoring.highScore || 0,
+                        combo: state.scoring.combo || 0,
+                        multiplier: state.scoring.multiplier || 1,
+                        streak: state.scoring.streak || 0,
+                        achievements: state.achievements,
+                        challenges: state.challenges
+                    });
+                }
+            }
+
             this.mode = 'live';
             this.isRunning = true;
             this.game.start();
             this.gameLoop();
-            this.ui.showMessage('LIVE MODE! Run Ralph Loop and watch the magic!');
-            this.ui.showNotification('Connected to live agent feed!', 'success');
+            this.uiManager.showMessage('LIVE MODE! Run Ralph Loop and watch the magic!');
+            this.gameUI.showNotification('Connected to live agent feed!', 'success');
         } catch (error) {
-            this.ui.showMessage('Start tapper-server.js first, then reconnect.');
-            this.ui.showNotification('Server not found - run: node tapper-server.js', 'warning');
+            this.uiManager.showMessage('Start tapper-server.js first, then reconnect.');
+            this.gameUI.showNotification('Server not found - run: node tapper-server.js', 'warning');
         }
     }
 
@@ -453,11 +403,17 @@ class AgentTapper {
 
         this.game.update();
         this.game.render();
-        this.ui.updateTaskCount(this.game.getActiveTaskCount());
+        this.uiManager.updateTaskCount(this.game.getActiveTaskCount());
 
         // Update agent panel
         const agentInfo = this.game.lanes.map(lane => lane.getAgentInfo());
-        this.ui.updateAgentList(agentInfo);
+        this.uiManager.updateAgentList(agentInfo);
+
+        // Show active sessions from connector
+        if (this.mode === 'live' && this.gameConnector.connected) {
+            const activeSessions = this.gameConnector.getActiveSessions();
+            // Could display active session count somewhere
+        }
 
         requestAnimationFrame(() => this.gameLoop());
     }
@@ -509,21 +465,30 @@ class AgentTapper {
         this.ctx.fillText(`Tasks Completed: ${this.game.tasksCompleted}`, this.canvas.width / 2, 280);
         this.ctx.fillText(`Tasks Failed: ${this.game.tasksFailed}`, this.canvas.width / 2, 310);
 
+        // Show demo mode stats if applicable
+        if (this.mode === 'demo') {
+            const demoStats = this.demoMode.getStats();
+            this.ctx.fillStyle = '#888';
+            this.ctx.font = '9px "Press Start 2P", monospace';
+            this.ctx.fillText(`Waves: ${demoStats.waveNumber} | Tasks Spawned: ${demoStats.tasksSpawned}`, this.canvas.width / 2, 340);
+        }
+
         // High score check (local storage)
         const highScore = parseInt(localStorage.getItem('tapperHighScore') || '0');
         if (this.game.score > highScore) {
             localStorage.setItem('tapperHighScore', this.game.score.toString());
             this.ctx.fillStyle = '#ffd700';
-            this.ctx.fillText('NEW HIGH SCORE!', this.canvas.width / 2, 360);
+            this.ctx.font = '12px "Press Start 2P", monospace';
+            this.ctx.fillText('NEW HIGH SCORE!', this.canvas.width / 2, 380);
         } else {
             this.ctx.fillStyle = '#888';
             this.ctx.font = '10px "Press Start 2P", monospace';
-            this.ctx.fillText(`High Score: ${highScore.toLocaleString()}`, this.canvas.width / 2, 360);
+            this.ctx.fillText(`High Score: ${highScore.toLocaleString()}`, this.canvas.width / 2, 380);
         }
 
         this.ctx.fillStyle = '#888';
         this.ctx.font = '10px "Press Start 2P", monospace';
-        this.ctx.fillText('Press START to play again', this.canvas.width / 2, 420);
+        this.ctx.fillText('Press START to play again', this.canvas.width / 2, 430);
     }
 }
 

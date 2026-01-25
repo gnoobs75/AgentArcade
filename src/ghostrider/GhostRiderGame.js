@@ -35,7 +35,7 @@ export class GhostRiderGame extends BaseGame {
         // Crosshair
         this.crosshair = { x: canvas.width / 2, y: canvas.height / 2 };
         this.crosshairTarget = { x: canvas.width / 2, y: canvas.height / 2 };
-        this.crosshairLag = 0.15; // Smoothing factor
+        this.crosshairLag = 0.04; // Very slow, deliberate smoothing (was 0.15)
 
         // Visual modes
         this.visualMode = 'WHOT';
@@ -61,7 +61,7 @@ export class GhostRiderGame extends BaseGame {
             minLockTime: 800,           // ms to lock before firing
             reacquireDelay: 400,        // ms between target switches
             lastTargetTime: 0,
-            crosshairSpeed: 0.025,      // Smooth, deliberate crosshair movement
+            crosshairSpeed: 0.008,      // Very slow, cinematic crosshair movement (was 0.025)
             burstCount: 0,
             maxBurst: 5,                // Slightly longer bursts for infantry
             burstDelay: 0,
@@ -86,7 +86,7 @@ export class GhostRiderGame extends BaseGame {
             targetY: this.canvas.height / 2,
             lastChange: 0,
             changeInterval: 4000,  // Change pan direction every 4 seconds
-            speed: 0.015           // Slow, deliberate panning
+            speed: 0.005           // Very slow, cinematic panning (was 0.015)
         };
 
         // Weapon heat tracking for blueprint display
@@ -137,6 +137,11 @@ export class GhostRiderGame extends BaseGame {
         // Explosions
         this.explosions = [];
 
+        // Bullet holes from gatling (fade over time)
+        this.bulletHoles = [];
+        this.bulletHoleLifetime = 4000; // 4 seconds before fully faded
+        this.maxBulletHoles = 200; // Limit for performance
+
         // Sound system - real audio!
         this.sounds = new SoundSystem();
 
@@ -150,6 +155,13 @@ export class GhostRiderGame extends BaseGame {
 
         // Reload state tracking for radio callouts
         this.wasReloading = [false, false, false];
+
+        // Howitzer periodic fire - ensure big gun fires at least every 20 seconds
+        this.howitzerAutoFire = {
+            lastFireTime: 0,
+            minInterval: 20000,  // Fire at least every 20 seconds
+            enabled: true
+        };
     }
 
     // Initialize radio chatter after audio context is ready
@@ -418,12 +430,16 @@ export class GhostRiderGame extends BaseGame {
     // Weapon controls
     selectWeapon(index) {
         const prevIndex = this.weaponSystem.currentIndex;
+
+        // Don't do anything if already on this weapon
+        if (prevIndex === index) return;
+
         this.weaponSystem.selectWeapon(index);
         this.sounds.playWeaponSwitch();
         this.emit('weaponChanged', this.weaponSystem.currentWeapon);
 
         // Radio chatter for weapon switch
-        if (this.radioChatter && prevIndex !== index) {
+        if (this.radioChatter) {
             this.radioChatter.onWeaponSwitch(this.weaponSystem.currentWeapon.name);
         }
     }
@@ -576,6 +592,11 @@ export class GhostRiderGame extends BaseGame {
                     Math.min(100, this.weaponHeat[this.weaponSystem.currentIndex] +
                     this.weaponHeatPerShot[this.weaponSystem.currentIndex]);
 
+                // Track howitzer fire time for auto-fire timer
+                if (this.weaponSystem.currentIndex === 2) {
+                    this.howitzerAutoFire.lastFireTime = performance.now();
+                }
+
                 // Radio chatter for weapon firing (throttled in RadioChatter)
                 if (this.radioChatter && !projectile.isGatling) {
                     const weaponType = this.weaponSystem.currentIndex === 1 ? 'bofors' : 'howitzer';
@@ -596,6 +617,10 @@ export class GhostRiderGame extends BaseGame {
 
         // Update weapon cooldowns
         this.weaponSystem.update(deltaTime);
+
+        // Sync audio state with game state to prevent stuck sounds
+        const shouldGatlingBeFiring = this.isFiring && this.weaponSystem.currentIndex === 0;
+        this.sounds.syncGatlingState(shouldGatlingBeFiring);
 
         // Check for reload state changes for radio callouts
         if (this.radioChatter) {
@@ -634,6 +659,11 @@ export class GhostRiderGame extends BaseGame {
             this.updateAIGunner(deltaTime);
         }
 
+        // Periodic howitzer fire - ensure the big gun fires at least every 20 seconds
+        if (this.howitzerAutoFire.enabled && this.aiGunner.enabled) {
+            this.updateHowitzerAutoFire();
+        }
+
         // Auto mode switching in Zen mode
         if (this.zenMode && this.autoModeSwitch.enabled) {
             this.updateAutoModeSwitch(deltaTime);
@@ -647,6 +677,9 @@ export class GhostRiderGame extends BaseGame {
 
         // Update explosions
         this.updateExplosions(deltaTime);
+
+        // Update bullet holes (fade and remove old ones)
+        this.updateBulletHoles();
     }
 
     updateProjectiles(deltaTime) {
@@ -687,12 +720,28 @@ export class GhostRiderGame extends BaseGame {
                         isDust: true
                     });
 
+                    // ADD BULLET HOLE - persists and fades
+                    this.bulletHoles.push({
+                        x: proj.x,
+                        y: proj.y,
+                        worldX: worldX,
+                        worldY: worldY,
+                        size: 2 + Math.random() * 2,
+                        createdAt: performance.now(),
+                        alpha: 0.9
+                    });
+
+                    // Limit bullet holes for performance
+                    if (this.bulletHoles.length > this.maxBulletHoles) {
+                        this.bulletHoles.shift();
+                    }
+
                     // Occasional spark/ricochet
-                    if (Math.random() < 0.3) {
-                        this.spawnParticles(proj.x, proj.y, mode.hotColor, 2, {
-                            speed: 3,
-                            size: 1.5,
-                            life: 0.3,
+                    if (Math.random() < 0.4) {
+                        this.spawnParticles(proj.x, proj.y, mode.hotColor, 3, {
+                            speed: 4,
+                            size: 2,
+                            life: 0.4,
                             gravity: 0.15
                         });
                     }
@@ -844,6 +893,23 @@ export class GhostRiderGame extends BaseGame {
 
             if (exp.elapsed >= exp.duration) {
                 this.explosions.splice(i, 1);
+            }
+        }
+    }
+
+    updateBulletHoles() {
+        const now = performance.now();
+
+        for (let i = this.bulletHoles.length - 1; i >= 0; i--) {
+            const hole = this.bulletHoles[i];
+            const age = now - hole.createdAt;
+
+            // Calculate fade based on age
+            if (age > this.bulletHoleLifetime) {
+                this.bulletHoles.splice(i, 1);
+            } else {
+                // Fade out over the lifetime
+                hole.alpha = 0.9 * (1 - age / this.bulletHoleLifetime);
             }
         }
     }
@@ -1072,6 +1138,84 @@ export class GhostRiderGame extends BaseGame {
                 this.isFiring = false;
             }
         }
+    }
+
+    // Periodic howitzer fire - ensures the 105mm fires at least every 20 seconds
+    updateHowitzerAutoFire() {
+        const now = performance.now();
+        const timeSinceLastFire = now - this.howitzerAutoFire.lastFireTime;
+
+        // Check if 20 seconds have passed since last howitzer fire
+        if (timeSinceLastFire < this.howitzerAutoFire.minInterval) {
+            return;
+        }
+
+        // Don't fire if howitzer is reloading
+        if (this.weaponSystem.isReloading(2)) {
+            return;
+        }
+
+        // Don't interrupt active firing
+        if (this.isFiring) {
+            return;
+        }
+
+        // Find a target to hit with howitzer
+        const targets = this.targetManager.targets.filter(t => t.type !== 'bunker');
+
+        if (targets.length === 0) {
+            // No targets - just reset timer and wait
+            this.howitzerAutoFire.lastFireTime = now;
+            return;
+        }
+
+        // Pick a random target, preferring groups
+        let bestTarget = targets[Math.floor(Math.random() * targets.length)];
+
+        // Look for grouped targets (better howitzer value)
+        for (const target of targets) {
+            const nearbyCount = targets.filter(t => {
+                const dist = Math.sqrt(Math.pow(t.x - target.x, 2) + Math.pow(t.y - target.y, 2));
+                return dist < 100;
+            }).length;
+
+            if (nearbyCount >= 3) {
+                bestTarget = target;
+                break;
+            }
+        }
+
+        // Remember current weapon to restore later
+        const prevWeapon = this.weaponSystem.currentIndex;
+
+        // Temporarily switch to howitzer
+        this.weaponSystem.selectWeapon(2); // Direct call, no sound
+
+        // Fire at the target (convert to screen coords)
+        const screenX = bestTarget.x + this.parallaxOffset.x;
+        const screenY = bestTarget.y + this.parallaxOffset.y;
+
+        // Fire the howitzer directly at target (don't move crosshair)
+        const projectile = this.weaponSystem.fire(screenX, screenY);
+
+        if (projectile) {
+            this.projectiles.push(projectile);
+            this.weaponHeat[2] = Math.min(100, this.weaponHeat[2] + this.weaponHeatPerShot[2]);
+
+            // Radio callout for periodic fire
+            if (this.radioChatter) {
+                this.radioChatter.onWeaponFire('howitzer');
+            }
+
+            // Emit event for UI
+            this.emit('howitzerAutoFire', { target: bestTarget });
+        }
+
+        // Update last fire time regardless of success
+        this.howitzerAutoFire.lastFireTime = now;
+
+        // Restore previous weapon immediately (no sound, no delay)
+        this.weaponSystem.selectWeapon(prevWeapon);
     }
 
     // Cycle zoom for cinematic effect
@@ -1375,6 +1519,9 @@ export class GhostRiderGame extends BaseGame {
         // Render targets (zoom=1 since already scaled)
         this.targetManager.render(ctx, this.thermalRenderer, this.parallaxOffset, 1);
 
+        // Render bullet holes (before projectiles so they're under them)
+        this.renderBulletHoles(ctx);
+
         // Render projectiles
         this.renderProjectiles(ctx);
 
@@ -1401,6 +1548,44 @@ export class GhostRiderGame extends BaseGame {
         ctx.restore();
     }
 
+    renderBulletHoles(ctx) {
+        const mode = this.thermalRenderer.getMode();
+
+        this.bulletHoles.forEach(hole => {
+            ctx.save();
+
+            // Update position to follow parallax (holes are in world space)
+            const screenX = hole.worldX + this.parallaxOffset.x;
+            const screenY = hole.worldY + this.parallaxOffset.y;
+
+            ctx.globalAlpha = hole.alpha;
+
+            // Dark crater/hole
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, hole.size, 0, Math.PI * 2);
+            ctx.fillStyle = '#111111';
+            ctx.fill();
+
+            // Slightly larger scorched ring
+            ctx.beginPath();
+            ctx.arc(screenX, screenY, hole.size * 1.5, 0, Math.PI * 2);
+            ctx.strokeStyle = '#333333';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            // Tiny hot ember in center (fades faster)
+            if (hole.alpha > 0.4) {
+                ctx.beginPath();
+                ctx.arc(screenX, screenY, hole.size * 0.4, 0, Math.PI * 2);
+                ctx.fillStyle = mode.hotColor;
+                ctx.globalAlpha = (hole.alpha - 0.4) * 2;
+                ctx.fill();
+            }
+
+            ctx.restore();
+        });
+    }
+
     renderProjectiles(ctx) {
         const mode = this.thermalRenderer.getMode();
 
@@ -1409,27 +1594,46 @@ export class GhostRiderGame extends BaseGame {
 
             // GATLING - String of pearls effect (bright glowing beads)
             if (proj.isGatling) {
-                // Long tracer tail
-                const tailLength = 4;
+                // LONGER tracer tail for more visible stream
+                const tailLength = 8;
+
+                // Outer glow trail
                 ctx.beginPath();
-                ctx.moveTo(proj.x - proj.vx * tailLength, proj.y - proj.vy * tailLength);
+                ctx.moveTo(proj.x - proj.vx * tailLength * 1.2, proj.y - proj.vy * tailLength * 1.2);
                 ctx.lineTo(proj.x, proj.y);
-                ctx.strokeStyle = proj.canHit ? mode.hotColor : 'rgba(255, 255, 200, 0.6)';
-                ctx.lineWidth = proj.size * 1.5;
+                ctx.strokeStyle = proj.canHit ? 'rgba(255, 200, 100, 0.3)' : 'rgba(255, 255, 150, 0.2)';
+                ctx.lineWidth = proj.size * 4;
                 ctx.lineCap = 'round';
                 ctx.stroke();
 
-                // Bright glowing head (the "pearl")
-                ctx.shadowBlur = 15;
+                // Main tracer line
+                ctx.beginPath();
+                ctx.moveTo(proj.x - proj.vx * tailLength, proj.y - proj.vy * tailLength);
+                ctx.lineTo(proj.x, proj.y);
+                ctx.strokeStyle = proj.canHit ? mode.hotColor : 'rgba(255, 255, 200, 0.7)';
+                ctx.lineWidth = proj.size * 2;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+
+                // Inner bright core line
+                ctx.beginPath();
+                ctx.moveTo(proj.x - proj.vx * tailLength * 0.7, proj.y - proj.vy * tailLength * 0.7);
+                ctx.lineTo(proj.x, proj.y);
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = proj.size;
+                ctx.stroke();
+
+                // Bright glowing head (the "pearl") - BIGGER
+                ctx.shadowBlur = 25;
                 ctx.shadowColor = proj.canHit ? mode.hotColor : '#ffff88';
                 ctx.beginPath();
-                ctx.arc(proj.x, proj.y, proj.size * 1.2, 0, Math.PI * 2);
+                ctx.arc(proj.x, proj.y, proj.size * 2, 0, Math.PI * 2);
                 ctx.fillStyle = proj.canHit ? '#ffffff' : '#ffffcc';
                 ctx.fill();
 
                 // Inner hot core
                 ctx.beginPath();
-                ctx.arc(proj.x, proj.y, proj.size * 0.6, 0, Math.PI * 2);
+                ctx.arc(proj.x, proj.y, proj.size, 0, Math.PI * 2);
                 ctx.fillStyle = proj.canHit ? mode.hotColor : '#ffff00';
                 ctx.fill();
 

@@ -8,6 +8,7 @@ class TerminalSoundManager {
         this.audioContext = null;
         this.enabled = true;
         this.masterVolume = 0.15;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -21,8 +22,21 @@ class TerminalSoundManager {
         return this.enabled;
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            return ['access', 'error', 'levelUp'].includes(soundType);
+        }
+        return true;
+    }
+
     play(type) {
         if (!this.enabled) return;
+        if (!this.shouldPlay(type)) return;
         this.init();
 
         const now = this.audioContext.currentTime;
@@ -83,6 +97,22 @@ class TerminalSoundManager {
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
                 osc.start(now);
                 osc.stop(now + 0.3);
+                break;
+            }
+
+            case 'levelUp': {
+                [500, 700, 900, 1200].forEach((freq, i) => {
+                    const o = this.audioContext.createOscillator();
+                    const g = this.audioContext.createGain();
+                    o.connect(g);
+                    g.connect(this.audioContext.destination);
+                    o.frequency.setValueAtTime(freq, now + i * 0.1);
+                    o.type = 'square';
+                    g.gain.setValueAtTime(this.masterVolume * 0.25, now + i * 0.1);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.1 + 0.1);
+                    o.start(now + i * 0.1);
+                    o.stop(now + i * 0.1 + 0.1);
+                });
                 break;
             }
         }
@@ -149,6 +179,10 @@ export class TerminalDashboard extends BaseGame {
         this.glitchTimer = 0;
         this.scanlineOffset = 0;
 
+        // Error tracking
+        this.lastErrorCount = 0;
+        this.errorMessages = 0;
+
         // Initialize
         this.startBootSequence();
     }
@@ -181,6 +215,13 @@ export class TerminalDashboard extends BaseGame {
 
         if (!this.booted) return;
 
+        // Error detection
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+        }
+        this.lastErrorCount = currentErrors;
+
         // Generate hacker-style output
         const toolCommands = {
             'Read': [`cat /data/${this.randomFile()}`, `ACCESS GRANTED - Reading ${this.randomBytes()} bytes`],
@@ -212,6 +253,17 @@ export class TerminalDashboard extends BaseGame {
                 this.addLine(`[SYSTEM] ${phrase}`, '#ffcc00');
             }, 600);
         }
+    }
+
+    onNewError(count) {
+        this.errorMessages += count;
+        this.sounds.play('error');
+        this.glitchTimer = 0; // Trigger glitch effect
+        this.triggerScreenFlash('#ff0000', 0.3);
+
+        // Add error messages
+        this.addLine(`[ERROR] SECURITY BREACH DETECTED!`, '#ff0000');
+        this.addLine(`  >>> ${count} intrusion attempt${count > 1 ? 's' : ''} blocked`, '#ff4444');
     }
 
     updateStats(tool) {

@@ -40,7 +40,13 @@ export class SoundSystem {
         // Active one-shot sounds for cleanup
         this.activeSounds = new Set();
 
+        // Track if window is focused to prevent audio loops getting stuck
+        this.windowFocused = true;
+        this.wasGatlingActive = false;
+        this.wasAmbientActive = false;
+
         this.init();
+        this.setupFocusHandlers();
     }
 
     async init() {
@@ -127,6 +133,57 @@ export class SoundSystem {
         }
     }
 
+    // Handle window focus/blur to prevent audio loops getting stuck
+    setupFocusHandlers() {
+        // Visibility change (tab switch)
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) {
+                this.onWindowBlur();
+            } else {
+                this.onWindowFocus();
+            }
+        });
+
+        // Window blur/focus (alt-tab, clicking outside)
+        window.addEventListener('blur', () => this.onWindowBlur());
+        window.addEventListener('focus', () => this.onWindowFocus());
+    }
+
+    onWindowBlur() {
+        if (!this.context) return;
+
+        this.windowFocused = false;
+
+        // Remember what was playing
+        this.wasGatlingActive = this.gatlingActive;
+        this.wasAmbientActive = !!this.ambientSource;
+
+        // Stop all looping sounds to prevent stuck audio
+        this.stopGatlingBrrrt();
+        this.stopAmbient();
+
+        // Suspend the audio context to fully stop processing
+        if (this.context.state === 'running') {
+            this.context.suspend();
+        }
+    }
+
+    onWindowFocus() {
+        if (!this.context) return;
+
+        this.windowFocused = true;
+
+        // Resume audio context
+        if (this.context.state === 'suspended') {
+            this.context.resume().then(() => {
+                // Restart ambient if it was playing (gatling is handled by game state)
+                if (this.wasAmbientActive && this.enabled) {
+                    this.startAmbient();
+                }
+            });
+        }
+    }
+
     resume() {
         if (this.context && this.context.state === 'suspended') {
             this.context.resume();
@@ -202,7 +259,16 @@ export class SoundSystem {
     }
 
     startGatlingBrrrt() {
-        if (!this.context || this.gatlingActive) return;
+        if (!this.context) return;
+        // Don't start looping sounds when window isn't focused
+        if (!this.windowFocused) return;
+
+        // If already active, don't restart
+        if (this.gatlingActive) return;
+
+        // Clean up any orphaned nodes from previous run before starting new one
+        this.cleanupGatlingNodes();
+
         this.resume();
 
         this.gatlingActive = true;
@@ -331,41 +397,56 @@ export class SoundSystem {
     }
 
     stopGatlingBrrrt() {
-        if (!this.gatlingActive || !this.context) return;
+        // Always set inactive first to prevent restarts
+        this.gatlingActive = false;
 
-        const now = this.context.currentTime;
-
-        // Spin down
-        if (this.gatlingGain) {
-            this.gatlingGain.gain.linearRampToValueAtTime(0.01, now + 0.25);
-        }
-        if (this.gatlingRumbleGain) {
-            this.gatlingRumbleGain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+        if (!this.context) {
+            this.cleanupGatlingNodes();
+            return;
         }
 
-        // Stop after spin-down
-        setTimeout(() => {
-            if (this.gatlingSource) {
-                try { this.gatlingSource.stop(); } catch(e) {}
-                this.gatlingSource.disconnect();
-                this.gatlingSource = null;
-            }
+        // Try graceful spin-down if context is running
+        if (this.context.state === 'running') {
+            const now = this.context.currentTime;
+
             if (this.gatlingGain) {
-                this.gatlingGain.disconnect();
-                this.gatlingGain = null;
-            }
-            if (this.gatlingRumble) {
-                try { this.gatlingRumble.stop(); } catch(e) {}
-                this.gatlingRumble.disconnect();
-                this.gatlingRumble = null;
+                try {
+                    this.gatlingGain.gain.cancelScheduledValues(now);
+                    this.gatlingGain.gain.linearRampToValueAtTime(0.01, now + 0.25);
+                } catch(e) {}
             }
             if (this.gatlingRumbleGain) {
-                this.gatlingRumbleGain.disconnect();
-                this.gatlingRumbleGain = null;
+                try {
+                    this.gatlingRumbleGain.gain.cancelScheduledValues(now);
+                    this.gatlingRumbleGain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                } catch(e) {}
             }
-        }, 350);
+        }
 
-        this.gatlingActive = false;
+        // Clean up nodes - immediate if context suspended, delayed otherwise
+        const cleanupDelay = this.context.state === 'running' ? 350 : 0;
+        setTimeout(() => this.cleanupGatlingNodes(), cleanupDelay);
+    }
+
+    cleanupGatlingNodes() {
+        if (this.gatlingSource) {
+            try { this.gatlingSource.stop(); } catch(e) {}
+            try { this.gatlingSource.disconnect(); } catch(e) {}
+            this.gatlingSource = null;
+        }
+        if (this.gatlingGain) {
+            try { this.gatlingGain.disconnect(); } catch(e) {}
+            this.gatlingGain = null;
+        }
+        if (this.gatlingRumble) {
+            try { this.gatlingRumble.stop(); } catch(e) {}
+            try { this.gatlingRumble.disconnect(); } catch(e) {}
+            this.gatlingRumble = null;
+        }
+        if (this.gatlingRumbleGain) {
+            try { this.gatlingRumbleGain.disconnect(); } catch(e) {}
+            this.gatlingRumbleGain = null;
+        }
     }
 
     // ==================== 40MM BOFORS ====================
@@ -850,6 +931,8 @@ export class SoundSystem {
 
     startAmbient() {
         if (!this.context || this.ambientSource) return;
+        // Don't start looping sounds when window isn't focused
+        if (!this.windowFocused) return;
 
         if (this.samples['aircraft-ambient']) {
             this.startAmbientSample();
@@ -917,22 +1000,46 @@ export class SoundSystem {
     stopAmbient() {
         if (this.ambientSource) {
             try { this.ambientSource.stop(); } catch(e) {}
-            this.ambientSource.disconnect();
+            try { this.ambientSource.disconnect(); } catch(e) {}
             this.ambientSource = null;
         }
         if (this.ambientGain) {
-            this.ambientGain.disconnect();
+            try { this.ambientGain.disconnect(); } catch(e) {}
             this.ambientGain = null;
         }
         if (this.ambientLfo) {
             try { this.ambientLfo.stop(); } catch(e) {}
-            this.ambientLfo.disconnect();
+            try { this.ambientLfo.disconnect(); } catch(e) {}
             this.ambientLfo = null;
         }
         if (this.ambientOsc2) {
             try { this.ambientOsc2.stop(); } catch(e) {}
-            this.ambientOsc2.disconnect();
+            try { this.ambientOsc2.disconnect(); } catch(e) {}
             this.ambientOsc2 = null;
+        }
+    }
+
+    // Emergency stop all looping sounds - call if audio gets stuck
+    stopAllLoops() {
+        this.stopGatlingBrrrt();
+        this.stopAmbient();
+        this.gatlingActive = false;
+        this.wasGatlingActive = false;
+        this.wasAmbientActive = false;
+    }
+
+    // Sync gatling state with game state - call this from game update
+    // Ensures audio state matches what the game expects
+    syncGatlingState(shouldBeFiring) {
+        if (shouldBeFiring && !this.gatlingActive && this.windowFocused) {
+            // Game says firing but we're not - start
+            this.startGatlingBrrrt();
+        } else if (!shouldBeFiring && this.gatlingActive) {
+            // Game says not firing but we are - stop
+            this.stopGatlingBrrrt();
+        } else if (!shouldBeFiring && (this.gatlingSource || this.gatlingGain || this.gatlingRumble)) {
+            // Not supposed to be firing but we have orphaned nodes - clean up
+            this.cleanupGatlingNodes();
         }
     }
 

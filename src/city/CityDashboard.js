@@ -8,6 +8,7 @@ class CitySoundManager {
         this.audioContext = null;
         this.enabled = true;
         this.masterVolume = 0.2;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -21,8 +22,21 @@ class CitySoundManager {
         return this.enabled;
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            return ['siren', 'error', 'thunder'].includes(soundType);
+        }
+        return true;
+    }
+
     play(type) {
         if (!this.enabled) return;
+        if (!this.shouldPlay(type)) return;
         this.init();
 
         const now = this.audioContext.currentTime;
@@ -59,6 +73,38 @@ class CitySoundManager {
                 gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
                 osc.start(now);
                 osc.stop(now + 0.6);
+                break;
+
+            case 'error':
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.setValueAtTime(150, now + 0.1);
+                osc.frequency.setValueAtTime(200, now + 0.2);
+                osc.type = 'sawtooth';
+                gain.gain.setValueAtTime(this.masterVolume * 0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+                break;
+
+            case 'thunder':
+                // Thunder rumble for dramatic events
+                const noise = this.audioContext.createBufferSource();
+                const buffer = this.audioContext.createBuffer(1, this.audioContext.sampleRate * 0.5, this.audioContext.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < data.length; i++) {
+                    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (data.length * 0.3));
+                }
+                noise.buffer = buffer;
+                const noiseGain = this.audioContext.createGain();
+                const filter = this.audioContext.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(300, now);
+                noise.connect(filter);
+                filter.connect(noiseGain);
+                noiseGain.connect(this.audioContext.destination);
+                noiseGain.gain.setValueAtTime(this.masterVolume * 0.4, now);
+                noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+                noise.start(now);
                 break;
         }
     }
@@ -102,6 +148,10 @@ export class CityDashboard extends BaseGame {
 
         // Tool-building mapping
         this.toolBuildings = new Map();
+
+        // Error tracking
+        this.lastErrorCount = 0;
+        this.powerOutages = 0;
     }
 
     generateBuildings() {
@@ -189,6 +239,13 @@ export class CityDashboard extends BaseGame {
         this.totalActivity++;
         this.lastActivityTime = Date.now();
 
+        // Error detection
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+        }
+        this.lastErrorCount = currentErrors;
+
         // Light up windows based on tool
         const numWindows = task.tool === 'Task' ? 10 : task.tool === 'Bash' ? 5 : 3;
         this.lightUpRandomWindows(numWindows);
@@ -198,6 +255,22 @@ export class CityDashboard extends BaseGame {
         building.targetActivity = Math.min(100, building.targetActivity + 20);
 
         this.sounds.play('lightOn');
+    }
+
+    onNewError(count) {
+        this.powerOutages += count;
+        this.sounds.play('error');
+        this.sounds.play('siren');
+        this.triggerScreenFlash('#ff0000', 0.3);
+
+        // Turn off random windows (power outage effect)
+        for (let i = 0; i < count * 5; i++) {
+            const building = this.buildings[Math.floor(Math.random() * this.buildings.length)];
+            if (building.windows.length > 0) {
+                const window = building.windows[Math.floor(Math.random() * building.windows.length)];
+                window.targetLit = false;
+            }
+        }
     }
 
     lightUpRandomWindows(count) {

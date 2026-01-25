@@ -1783,6 +1783,8 @@ class GhostRiderApp {
                 'blueprint-panel': '.blueprint-panel',
                 'graveyard-panel': '.graveyard-panel',
                 'orbit-indicator': '.orbit-indicator',
+                'location-display': '.location-display',
+                'faction-panel': '.faction-panel',
                 'meme-panel': '.meme-panel',
                 'game-canvas': '#gameCanvas',
                 'hud-top': '.hud-top',

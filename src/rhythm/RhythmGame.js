@@ -2,6 +2,7 @@
 // Watch as Claude's coding creates a musical performance
 
 import { BaseGame } from '../shared/BaseGame.js';
+import { VisualEffectsManager } from '../shared/VisualEffectsManager.js';
 
 export class RhythmGame extends BaseGame {
     constructor(canvas, ctx) {
@@ -63,8 +64,22 @@ export class RhythmGame extends BaseGame {
         // Sound
         this.sounds = new RhythmSoundManager();
 
+        // Visual effects manager for enhanced effects
+        this.vfx = new VisualEffectsManager(ctx, canvas, {
+            theme: 'arcade',
+            maxParticles: 200,
+            enableDecals: false
+        });
+
         // Auto-play timing
         this.autoPlayWindow = 50; // ms window for auto-hit
+
+        // Enhanced telemetry
+        this.lastErrorCount = 0;
+        this.notesHit = 0;
+
+        // Combo milestone tracking
+        this.lastComboMilestone = 0;
     }
 
     generateCrowd() {
@@ -82,6 +97,25 @@ export class RhythmGame extends BaseGame {
         return crowd;
     }
 
+    // Extract language from task's file path
+    getTaskLanguage(task) {
+        const filePath = task.eventData?.tool_input?.file_path ||
+                        task.eventData?.tool_input?.path ||
+                        '';
+        const ext = filePath.split('.').pop()?.toLowerCase();
+        const extToLang = {
+            'js': 'javascript', 'jsx': 'javascript', 'mjs': 'javascript',
+            'ts': 'typescript', 'tsx': 'typescript',
+            'py': 'python', 'java': 'java', 'go': 'go', 'rs': 'rust',
+            'c': 'c', 'cpp': 'cpp', 'cs': 'csharp', 'rb': 'ruby',
+            'php': 'php', 'swift': 'swift', 'kt': 'kotlin',
+            'html': 'html', 'css': 'css', 'json': 'json',
+            'yaml': 'yaml', 'yml': 'yaml', 'md': 'markdown',
+            'sh': 'shell', 'bash': 'shell', 'sql': 'sql'
+        };
+        return extToLang[ext] || null;
+    }
+
     start() {
         super.start();
         this.notes = [];
@@ -96,8 +130,27 @@ export class RhythmGame extends BaseGame {
     queueTask(task) {
         super.queueTask(task);
 
+        // Check for errors
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+            this.sounds.play('error');
+        }
+        this.lastErrorCount = currentErrors;
+
         // Create note for this task
         const lane = this.toolToLane[task.tool] ?? Math.floor(Math.random() * this.lanes);
+        const isError = currentErrors > this.lastErrorCount;
+
+        // Get language color if available
+        const lang = this.getTaskLanguage(task);
+        let noteColor = this.laneColors[lane];
+        if (lang) {
+            noteColor = this.getLanguageColor(lang);
+        }
+        if (isError) {
+            noteColor = '#ff0000';
+        }
 
         this.notes.push({
             id: this.noteIdCounter++,
@@ -107,8 +160,10 @@ export class RhythmGame extends BaseGame {
             task: task,
             hit: false,
             missed: false,
-            holdLength: 0, // Could add hold notes for long operations
-            color: this.laneColors[lane]
+            holdLength: 0,
+            color: noteColor,
+            language: lang,
+            isError: isError
         });
 
         // Maybe spawn chord (multiple notes) for complex tools
@@ -170,6 +225,34 @@ export class RhythmGame extends BaseGame {
                 this.starPower = 0;
                 this.starPowerActive = false;
             }
+        }
+
+        // Update visual effects
+        this.vfx.update(deltaTime);
+
+        // Check combo milestones
+        this.checkComboMilestones();
+    }
+
+    checkComboMilestones() {
+        const milestones = [10, 25, 50, 100, 200];
+        for (const milestone of milestones) {
+            if (this.combo >= milestone && this.lastComboMilestone < milestone) {
+                this.lastComboMilestone = milestone;
+                this.sounds.play('combo');
+                this.vfx.spawnFireworks(this.width / 2, this.height / 3, 6);
+                this.vfx.flash('#ffff00', 0.3, 200);
+                this.addFloatingText(
+                    this.width / 2,
+                    this.height / 3,
+                    `${milestone} COMBO!`,
+                    '#ffff00',
+                    { size: 24 }
+                );
+            }
+        }
+        if (this.combo === 0) {
+            this.lastComboMilestone = 0;
         }
     }
 
@@ -250,8 +333,9 @@ export class RhythmGame extends BaseGame {
         }
 
         // Visual effects
+        const hitX = this.highwayX + note.lane * this.laneWidth + this.laneWidth / 2;
         this.hitEffects.push({
-            x: this.highwayX + note.lane * this.laneWidth + this.laneWidth / 2,
+            x: hitX,
             y: this.hitLineY,
             quality: quality,
             alpha: 1,
@@ -260,6 +344,16 @@ export class RhythmGame extends BaseGame {
         });
 
         this.fretGlow[note.lane] = 1;
+
+        // Enhanced VFX particles on hit
+        if (quality === 'perfect') {
+            this.vfx.spawn('powerup', hitX, this.hitLineY, { count: 12 });
+            if (this.combo > 5) {
+                this.vfx.spawnSparkle(hitX, this.hitLineY - 20);
+            }
+        } else {
+            this.vfx.spawn('coin', hitX, this.hitLineY, { count: 6 });
+        }
 
         // Add stage beat
         this.stageBeats.push({
@@ -298,6 +392,16 @@ export class RhythmGame extends BaseGame {
         // Sound
         this.sounds.play('miss');
 
+        // VFX for miss - subtle shake and red flash at fret
+        if (this.combo > 10) {
+            // Big combo break - dramatic!
+            this.vfx.shake(8);
+            this.vfx.flash('#ff0000', 0.2, 150);
+        }
+
+        const missX = this.highwayX + note.lane * this.laneWidth + this.laneWidth / 2;
+        this.vfx.spawn('hit', missX, this.hitLineY, { colors: ['#ff0000', '#880000'] });
+
         this.metrics.tasksFailed++;
         this.emit('noteMissed', { note });
     }
@@ -306,13 +410,41 @@ export class RhythmGame extends BaseGame {
         if (this.starPower >= 50 && !this.starPowerActive) {
             this.starPowerActive = true;
             this.sounds.play('starPower');
-            this.triggerScreenFlash('#00ffff', 0.5, 300);
+            this.vfx.flash('#00ffff', 0.5, 300);
+            this.vfx.shake(10);
+
+            // Explosive star power activation
+            for (let i = 0; i < 20; i++) {
+                setTimeout(() => {
+                    this.vfx.spawn('energy', this.width / 2, this.height / 2, { count: 8 });
+                }, i * 30);
+            }
+
+            this.addFloatingText(
+                this.width / 2,
+                this.height / 2 - 50,
+                'STAR POWER!',
+                '#00ffff',
+                { size: 28 }
+            );
         }
     }
 
     failSong() {
         this.sounds.play('fail');
-        this.triggerScreenFlash('#ff0000', 0.5, 500);
+        this.vfx.flash('#ff0000', 0.6, 500);
+        this.vfx.shake(15);
+
+        // Dramatic fail explosion
+        this.vfx.spawn('explosion', this.width / 2, this.height / 2, { count: 30 });
+
+        this.addFloatingText(
+            this.width / 2,
+            this.height / 2,
+            'FAILED!',
+            '#ff0000',
+            { size: 32 }
+        );
 
         // Reset and continue
         this.rockMeter = 30;
@@ -381,7 +513,9 @@ export class RhythmGame extends BaseGame {
         // Draw particles and effects
         this.renderParticles();
         this.renderFloatingTexts();
-        this.renderScreenFlash();
+
+        // Render VFX particles
+        this.vfx.render();
 
         ctx.restore();
     }
@@ -687,13 +821,14 @@ export class RhythmGame extends BaseGame {
     }
 }
 
-// Rhythm game sound manager
+// Rhythm game sound manager - Enhanced
 class RhythmSoundManager {
     constructor() {
         this.audioContext = null;
         this.initialized = false;
         this.enabled = true;
         this.volume = 0.3;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -706,8 +841,21 @@ class RhythmSoundManager {
         }
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            return ['starPower', 'fail', 'error', 'combo'].includes(soundType);
+        }
+        return true;
+    }
+
     play(sound) {
         if (!this.enabled || !this.initialized) return;
+        if (!this.shouldPlay(sound)) return;
 
         switch (sound) {
             case 'perfect':
@@ -728,6 +876,24 @@ class RhythmSoundManager {
                 [300, 250, 200, 150].forEach((f, i) => {
                     setTimeout(() => this.playTone(f, 0.3, 'sawtooth', 0.3), i * 100);
                 });
+                break;
+
+            // New enhanced sounds
+            case 'error':
+                this.playTone(200, 0.15, 'square', 0.3);
+                setTimeout(() => this.playTone(150, 0.2, 'square', 0.25), 100);
+                break;
+
+            case 'combo':
+                // Ascending combo celebration
+                [660, 880, 1100, 1320].forEach((f, i) => {
+                    setTimeout(() => this.playTone(f, 0.08, 'sine', 0.25), i * 40);
+                });
+                break;
+
+            case 'streak':
+                // Streak milestone sound
+                this.playChord([440, 554, 659, 880], 0.2);
                 break;
         }
     }

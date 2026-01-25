@@ -23,7 +23,7 @@ export class RadioChatter {
         this.queue = [];
         this.isSpeaking = false;
         this.lastCallout = 0;
-        this.minInterval = 1500; // Min ms between callouts
+        this.minInterval = 5000; // Min ms between callouts (5 seconds - less chatty)
 
         // Crew voice assignments (pitch modifiers)
         this.crew = {
@@ -240,6 +240,15 @@ export class RadioChatter {
                 { text: "Outstanding performance, medal awarded", crew: 'command' },
                 { text: "Your actions have been recognized", crew: 'command' },
                 { text: "Decoration authorized", crew: 'command' }
+            ],
+
+            // Badass one-liners (occasional intimidation)
+            oneLiners: [
+                { text: "You can run, but you'll only die tired", crew: 'sensor' },
+                { text: "Death from above", crew: 'fco' },
+                { text: "Nowhere to hide", crew: 'sensor' },
+                { text: "We own the night", crew: 'fco' },
+                { text: "You can't outrun radio waves", crew: 'sensor' }
             ]
         };
 
@@ -495,11 +504,11 @@ export class RadioChatter {
     }
 
     // === PUBLIC CALLOUT METHODS ===
+    // All frequencies reduced significantly for less chatty experience
 
-    // Weapon fired
+    // Weapon fired - very rare callout
     onWeaponFire(weaponType) {
-        // Only occasionally call out firing (not every shot)
-        if (Math.random() > 0.15) return;
+        if (Math.random() > 0.03) return; // 3% chance (was 15%)
 
         const category = this.phrases.firing[weaponType];
         if (category) {
@@ -507,9 +516,9 @@ export class RadioChatter {
         }
     }
 
-    // Impact/hit
+    // Impact/hit - rare
     onImpact(size = 'medium') {
-        if (Math.random() > 0.3) return;
+        if (Math.random() > 0.08) return; // 8% chance (was 30%)
 
         const category = this.phrases.impact[size];
         if (category) {
@@ -517,12 +526,22 @@ export class RadioChatter {
         }
     }
 
-    // Kill confirmed
+    // Kill confirmed - moderate (important feedback)
     onKill(targetType, isMultiKill = false) {
         if (isMultiKill) {
+            // Multi-kills always get callout
             this.queueCallout(this.phrases.kill.multi, 'high');
             return;
         }
+
+        // Rare chance for a badass one-liner on infantry kills
+        if (targetType === 'infantry' && Math.random() < 0.03) { // 3% chance
+            this.queueCallout(this.phrases.oneLiners);
+            return;
+        }
+
+        // Regular kills: 15% chance
+        if (Math.random() > 0.15) return;
 
         const category = this.phrases.kill[targetType];
         if (category) {
@@ -530,92 +549,106 @@ export class RadioChatter {
         }
     }
 
-    // Secondary explosion
+    // Secondary explosion - rare
     onSecondaryExplosion() {
-        if (Math.random() > 0.5) return;
+        if (Math.random() > 0.2) return; // 20% chance (was 50%)
         this.queueCallout(this.phrases.secondary);
     }
 
-    // New targets detected
+    // New targets detected - rare
     onNewTargets() {
-        if (Math.random() > 0.4) return;
+        if (Math.random() > 0.1) return; // 10% chance (was 60%)
         this.queueCallout(this.phrases.target.newContact);
     }
 
-    // Target locked
+    // Target locked - very rare
     onTargetLock() {
-        if (Math.random() > 0.6) return;
+        if (Math.random() > 0.08) return; // 8% chance (was 40%)
         this.queueCallout(this.phrases.target.locked);
     }
 
-    // Infantry running
+    // Infantry running - rare, sometimes with one-liner
     onRunnersDetected() {
-        if (Math.random() > 0.5) return;
+        // Small chance for a badass one-liner instead
+        if (Math.random() < 0.08) { // 8% chance for one-liner
+            this.queueCallout(this.phrases.oneLiners);
+            return;
+        }
+
+        if (Math.random() > 0.12) return; // 12% chance for normal callout
         this.queueCallout(this.phrases.target.runners);
     }
 
-    // Weapon switch
+    // Weapon switch - rare
     onWeaponSwitch(weaponName) {
-        if (Math.random() > 0.3) return;
+        if (Math.random() > 0.15) return; // 15% chance (was 70%)
         this.queueCallout(this.phrases.weapon.switch);
     }
 
-    // Low ammo warning
+    // Low ammo warning - always (important)
     onLowAmmo(weaponName) {
         this.queueCallout(this.phrases.weapon.lowAmmo, 'high');
     }
 
-    // Reloading
+    // Reloading - moderate chance
     onReload(weaponName) {
+        if (Math.random() > 0.3) return; // 30% chance (was 100%)
         this.queueCallout(this.phrases.weapon.reloading);
     }
 
-    // Reload complete
+    // Reload complete - rare
     onReloadComplete() {
-        if (Math.random() > 0.5) return;
+        if (Math.random() > 0.15) return; // 15% chance (was 50%)
         this.queueCallout(this.phrases.weapon.ready);
     }
 
-    // Orbit/reposition
+    // Orbit/reposition - very rare
     onOrbit() {
-        if (Math.random() > 0.8) return;
+        if (Math.random() > 0.05) return; // 5% chance (was 20%)
         this.queueCallout(this.phrases.aircraft.orbit);
     }
 
-    // Mission start
+    // Mission start - always (important)
     onMissionStart() {
         this.queueCallout(this.phrases.aircraft.onStation, 'high');
     }
 
-    // Promotion
+    // Promotion - always (important event)
     onPromotion() {
         setTimeout(() => {
             this.queueCallout(this.phrases.promotion, 'high');
         }, 1000);
     }
 
-    // Commendation/medal
+    // Commendation/medal - always (important event)
     onCommendation() {
         setTimeout(() => {
             this.queueCallout(this.phrases.commendation, 'high');
         }, 500);
     }
 
-    // Ground force callout
+    // Ground force callout - moderate
     onGroundRequest() {
+        if (Math.random() > 0.4) return; // 40% chance (was 100%)
         this.queueCallout(this.phrases.ground.requestFire, 'high');
     }
 
-    // Ground force thanks
+    // Ground force thanks - rare
     onGroundThanks() {
-        if (Math.random() > 0.7) return;
+        if (Math.random() > 0.1) return; // 10% chance (was 30%)
         this.queueCallout(this.phrases.ground.thanks);
     }
 
-    // General scanning
+    // General scanning - very rare
     onScanning() {
-        if (Math.random() > 0.9) return;
+        if (Math.random() > 0.03) return; // 3% chance (was 10%)
         this.queueCallout(this.phrases.general.scanning);
+    }
+
+    // Badass one-liner - rare but memorable
+    onOneLiner() {
+        if (Math.random() > 0.05) return; // 5% chance
+        this.queueCallout(this.phrases.oneLiners);
     }
 
     // Clear the queue and stop speaking

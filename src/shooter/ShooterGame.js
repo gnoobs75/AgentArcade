@@ -2,12 +2,14 @@
 // Classic vertical shooter where Claude fights through waves of bugs
 
 import { BaseGame } from '../shared/BaseGame.js';
+import { VisualEffectsManager } from '../shared/VisualEffectsManager.js';
 
 class ShooterSoundManager {
     constructor() {
         this.audioContext = null;
         this.enabled = true;
         this.masterVolume = 0.25;
+        this.mode = 'full'; // 'full', 'minimal', 'mute'
     }
 
     init() {
@@ -21,8 +23,22 @@ class ShooterSoundManager {
         return this.enabled;
     }
 
+    setMode(mode) {
+        this.mode = mode;
+    }
+
+    shouldPlay(soundType) {
+        if (this.mode === 'mute') return false;
+        if (this.mode === 'minimal') {
+            const importantSounds = ['bossWarning', 'powerup', 'enemyDestroy', 'error', 'combo'];
+            return importantSounds.includes(soundType);
+        }
+        return true;
+    }
+
     play(type) {
         if (!this.enabled) return;
+        if (!this.shouldPlay(type)) return;
         this.init();
 
         const now = this.audioContext.currentTime;
@@ -125,6 +141,56 @@ class ShooterSoundManager {
                 osc.stop(now + 0.6);
                 break;
             }
+
+            case 'error': {
+                // Alarm sound for errors
+                const osc = this.audioContext.createOscillator();
+                const gain = this.audioContext.createGain();
+                osc.connect(gain);
+                gain.connect(this.audioContext.destination);
+                osc.frequency.setValueAtTime(180, now);
+                osc.frequency.setValueAtTime(220, now + 0.1);
+                osc.frequency.setValueAtTime(180, now + 0.2);
+                osc.type = 'sawtooth';
+                gain.gain.setValueAtTime(this.masterVolume * 0.4, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+                osc.start(now);
+                osc.stop(now + 0.3);
+                break;
+            }
+
+            case 'combo': {
+                // Quick fanfare for combo kills
+                [700, 880, 1100].forEach((freq, i) => {
+                    const osc = this.audioContext.createOscillator();
+                    const gain = this.audioContext.createGain();
+                    osc.connect(gain);
+                    gain.connect(this.audioContext.destination);
+                    osc.frequency.setValueAtTime(freq, now + i * 0.06);
+                    osc.type = 'square';
+                    gain.gain.setValueAtTime(this.masterVolume * 0.25, now + i * 0.06);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.1);
+                    osc.start(now + i * 0.06);
+                    osc.stop(now + i * 0.06 + 0.1);
+                });
+                break;
+            }
+
+            case 'spawn': {
+                // Quick chirp for enemy spawn
+                const osc = this.audioContext.createOscillator();
+                const gain = this.audioContext.createGain();
+                osc.connect(gain);
+                gain.connect(this.audioContext.destination);
+                osc.frequency.setValueAtTime(200, now);
+                osc.frequency.exponentialRampToValueAtTime(100, now + 0.05);
+                osc.type = 'square';
+                gain.gain.setValueAtTime(this.masterVolume * 0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.05);
+                osc.start(now);
+                osc.stop(now + 0.05);
+                break;
+            }
         }
     }
 }
@@ -136,6 +202,13 @@ export class ShooterGame extends BaseGame {
         });
 
         this.sounds = new ShooterSoundManager();
+
+        // Enhanced visual effects
+        this.vfx = new VisualEffectsManager(ctx, canvas, {
+            theme: 'military',
+            maxParticles: 200,
+            enableDecals: true
+        });
 
         // Player
         this.player = {
@@ -192,6 +265,32 @@ export class ShooterGame extends BaseGame {
             'Bash': { type: 'bomber', color: '#cc66ff', health: 3, points: 300 },
             'Task': { type: 'ace', color: '#ff4444', health: 4, points: 500 }
         };
+
+        // Error tracking
+        this.lastErrorCount = 0;
+
+        // Combo tracking
+        this.comboKills = 0;
+        this.comboTimer = 0;
+        this.comboTimeout = 2000;
+    }
+
+    getTaskLanguage(task) {
+        const filePath = task.eventData?.tool_input?.file_path ||
+                         task.eventData?.tool_input?.path || '';
+        const ext = filePath.split('.').pop()?.toLowerCase();
+        const extToLang = {
+            'js': 'javascript', 'jsx': 'javascript', 'mjs': 'javascript',
+            'ts': 'typescript', 'tsx': 'typescript',
+            'py': 'python', 'pyw': 'python',
+            'java': 'java', 'go': 'go', 'rs': 'rust',
+            'rb': 'ruby', 'php': 'php', 'swift': 'swift',
+            'c': 'c', 'cpp': 'cpp', 'h': 'c', 'hpp': 'cpp',
+            'cs': 'csharp', 'css': 'css', 'html': 'html',
+            'json': 'json', 'yaml': 'yaml', 'yml': 'yaml',
+            'md': 'markdown', 'sh': 'bash', 'bash': 'bash'
+        };
+        return extToLang[ext] || null;
     }
 
     generateBackground() {
@@ -218,18 +317,68 @@ export class ShooterGame extends BaseGame {
 
     queueTask(task) {
         super.queueTask(task);
+
+        // Error detection
+        const currentErrors = task.eventData?.sessionMetrics?.errorCount || 0;
+        if (currentErrors > this.lastErrorCount) {
+            this.onNewError(currentErrors - this.lastErrorCount);
+            this.sounds.play('error');
+        }
+        this.lastErrorCount = currentErrors;
+    }
+
+    onNewError(count) {
+        // Flash screen and spawn error enemies
+        this.triggerScreenFlash('#ff0000', 0.3);
+        for (let i = 0; i < count; i++) {
+            this.spawnErrorEnemy();
+        }
+    }
+
+    spawnErrorEnemy() {
+        const enemy = {
+            x: Math.random() * (this.canvas.width - 60) + 30,
+            y: -50,
+            width: 45,
+            height: 50,
+            type: 'error',
+            color: '#ff0000',
+            health: 5,
+            points: 1000,
+            pattern: 'dive',
+            patternTimer: 0,
+            patternPhase: Math.random() * Math.PI * 2,
+            baseX: 0,
+            vy: 2.5,
+            vx: 0,
+            fireTimer: 500,
+            tool: 'ERROR',
+            isError: true
+        };
+        enemy.baseX = enemy.x;
+        this.enemies.push(enemy);
+        this.sounds.play('spawn');
     }
 
     processTaskQueue() {
         while (this.taskQueue.length > 0) {
             const task = this.taskQueue.shift();
-            this.spawnEnemyFromTool(task.tool);
+            this.spawnEnemyFromTool(task.tool, task);
         }
     }
 
-    spawnEnemyFromTool(tool) {
+    spawnEnemyFromTool(tool, task = null) {
         const config = this.toolToEnemy[tool] || this.toolToEnemy['Read'];
         const pattern = this.patterns[Math.floor(Math.random() * this.patterns.length)];
+
+        // Language-based coloring
+        let enemyColor = config.color;
+        if (task) {
+            const lang = this.getTaskLanguage(task);
+            if (lang) {
+                enemyColor = this.getLanguageColor(lang);
+            }
+        }
 
         const enemy = {
             x: Math.random() * (this.canvas.width - 60) + 30,
@@ -237,6 +386,7 @@ export class ShooterGame extends BaseGame {
             width: 35,
             height: 40,
             ...config,
+            color: enemyColor,
             pattern,
             patternTimer: 0,
             patternPhase: Math.random() * Math.PI * 2,
@@ -249,6 +399,7 @@ export class ShooterGame extends BaseGame {
         enemy.baseX = enemy.x;
 
         this.enemies.push(enemy);
+        this.sounds.play('spawn');
     }
 
     spawnBoss() {
@@ -274,6 +425,14 @@ export class ShooterGame extends BaseGame {
         if (!this.isRunning || this.isPaused) return;
 
         this.processTaskQueue();
+
+        // Update combo timer
+        if (this.comboTimer > 0) {
+            this.comboTimer -= deltaTime;
+            if (this.comboTimer <= 0) {
+                this.comboKills = 0;
+            }
+        }
 
         // Scroll background
         this.scrollY += this.scrollSpeed;
@@ -457,11 +616,31 @@ export class ShooterGame extends BaseGame {
                     this.playerBullets.splice(i, 1);
 
                     if (enemy.health <= 0) {
-                        this.score += enemy.points;
+                        // Combo tracking
+                        this.comboKills++;
+                        this.comboTimer = this.comboTimeout;
+
+                        let pointsEarned = enemy.points;
+
+                        // Apply combo multiplier
+                        if (this.comboKills >= 3) {
+                            const comboMultiplier = Math.min(this.comboKills, 10);
+                            pointsEarned = Math.floor(pointsEarned * (1 + comboMultiplier * 0.2));
+                            this.sounds.play('combo');
+                            this.addFloatingText(enemy.x, enemy.y - 25, `COMBO x${this.comboKills}!`, '#ff00ff');
+                        }
+
+                        // Extra effects for error enemies
+                        if (enemy.isError) {
+                            this.spawnParticles(enemy.x, enemy.y, '#ff0000', 25);
+                            this.addFloatingText(enemy.x, enemy.y - 50, 'ERROR DESTROYED!', '#ff4444');
+                        }
+
+                        this.score += pointsEarned;
                         this.enemiesKilled++;
                         this.sounds.play('enemyDestroy');
                         this.spawnParticles(enemy.x, enemy.y, enemy.color, 15);
-                        this.addFloatingText(enemy.x, enemy.y, `+${enemy.points}`, '#ffcc00');
+                        this.addFloatingText(enemy.x, enemy.y, `+${pointsEarned}`, '#ffcc00');
 
                         // Drop powerup
                         if (Math.random() < 0.15) {
